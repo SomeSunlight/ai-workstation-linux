@@ -21,6 +21,9 @@
         "repository": "https://github.com/NVIDIA/NemoClaw.git",
         "commit": "6f36feffb7a0f448194eafef3042e7ad47faa0de"
       }
+    },
+    "open_webui": {
+      "image": "ghcr.io/open-webui/open-webui:v0.14.0"
     }
   }
 }
