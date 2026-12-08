@@ -1,5 +1,16 @@
 # AI Workstation Linux — development and acceptance plan
 
+## 2026-12-08 — Open WebUI (#16)
+
+Owner-approved fresh install only; no Docker data migration. Official stable v0.14.0 (upstream release 2026-12-07). Rootless Podman user Quadlet, no OpenShell dependency; explicit lifecycle, no automatic start at boot. Preserve existing registered aiw and NemoClaw command behavior. Scope: CLI/menu, Open WebUI module, version pin, docs and focused tests/CI. Windows cleanup is a separate post-acceptance PR; native Windows WebUI is unaffected.
+
+- [x] Recover accepted old implementation and review official runtime approach; owner narrowed scope to fresh install.
+- [ ] Implement optional rootless service and independent operator actions.
+- [ ] Implement guarded version update with stopped-volume backup and health verification.
+- [ ] Add focused offline checks and owner test instructions.
+- [ ] Owner live WSL test (including persistence, Dispatcher and coexistence); review/merge gate.
+- [ ] After Linux acceptance, reconcile duplicate legacy Linux code in Windows repo via separate reviewed PR.
+
 ## 2026-11-25 — temporary Error recovery (#11 / PR #12)
 
 - [x] Confirm pinned OpenShell 0.0.116 and independent upstream phase-only precedent (#3440).
