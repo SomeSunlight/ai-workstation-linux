@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+import contextlib
+import io
+import time
 import importlib.util
 import os
 from pathlib import Path
@@ -21,6 +24,23 @@ class Contract(unittest.TestCase):
         self.env.start()
         self.addCleanup(self.env.stop)
         self.w = m.Workbench()
+
+    def test_progress_immediate_and_periodic_then_stops(self):
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output):
+            with m.progress("Starting test"):
+                self.assertIn("[..] Starting test", output.getvalue())
+                time.sleep(2.2)
+                self.assertIn("still working", output.getvalue())
+            snapshot = output.getvalue()
+            time.sleep(0.1)
+            self.assertEqual(output.getvalue(), snapshot)
+
+    def test_progress_stops_on_error(self):
+        with contextlib.redirect_stdout(io.StringIO()):
+            with self.assertRaises(m.Error):
+                with m.progress("Failing test"):
+                    raise m.Error("test")
 
     def test_pin_and_isolation(self):
         tag = m.default_tag()

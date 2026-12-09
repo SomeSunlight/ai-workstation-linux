@@ -13,6 +13,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.request
 
@@ -29,6 +30,29 @@ OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 class Error(Exception):
     pass
+
+
+@contextlib.contextmanager
+def progress(message, *, interval=5):
+    """Flush before work; report elapsed time after 2s, then every 5s."""
+    start = time.monotonic()
+    done = threading.Event()
+    print("[..]", message, flush=True)
+
+    def report():
+        delay = 2
+        while not done.wait(delay):
+            elapsed = int(time.monotonic() - start)
+            print(f"[..] {message} — still working ({elapsed}s)", flush=True)
+            delay = interval
+
+    worker = threading.Thread(target=report, daemon=True)
+    worker.start()
+    try:
+        yield
+    finally:
+        done.set()
+        worker.join()
 
 
 def command(*args, capture=False, check=True):
@@ -62,8 +86,9 @@ def validate_tag(tag):
 def latest_tag():
     req = urllib.request.Request(RELEASES, headers={"Accept": "application/vnd.github+json",
                                                    "User-Agent": "ai-workstation-linux"})
-    with urllib.request.urlopen(req, timeout=20) as reply:
-        release = json.load(reply)
+    with progress("Checking latest stable Open WebUI release"):
+        with urllib.request.urlopen(req, timeout=20) as reply:
+            release = json.load(reply)
     if release.get("draft") or release.get("prerelease"):
         raise Error("Upstream did not return a stable release")
     return validate_tag(release["tag_name"])
@@ -184,8 +209,9 @@ class Workbench:
         with tempfile.NamedTemporaryFile(mode="w", dir=self.unit.parent, prefix=".aiw-open-webui-", delete=False) as out:
             out.write(self.render(tag))
         os.replace(out.name, self.unit)
-        systemd("daemon-reload")
-        self.require_service()
+        with progress("Reloading systemd service definition"):
+            systemd("daemon-reload")
+            self.require_service()
 
     def status(self):
         tag = self.selected()
@@ -193,12 +219,14 @@ class Workbench:
         print("Browser:", URL)
         if tag is None:
             return
-        self.guard_runtime()
-        self.require_data()
-        self.require_service()
-        state = self.active()
+        with progress("Checking Open WebUI service and health"):
+            self.guard_runtime()
+            self.require_data()
+            self.require_service()
+            state = self.active()
+            healthy = state == "active" and self.healthy()
         print("Service:", state)
-        print("Health:", "healthy" if state == "active" and self.healthy() else "not ready")
+        print("Health:", "healthy" if healthy else "not ready")
 
     def healthy(self):
         try:
@@ -212,13 +240,14 @@ class Workbench:
 
     def wait(self):
         deadline = time.monotonic() + 180
-        while time.monotonic() < deadline:
-            if self.active() == "failed":
-                break
-            if self.healthy():
-                print("[OK] Open WebUI healthy:", URL)
-                return
-            time.sleep(2)
+        with progress("Waiting for Open WebUI HTTP health check"):
+            while time.monotonic() < deadline:
+                if self.active() == "failed":
+                    break
+                if self.healthy():
+                    print("[OK] Open WebUI healthy:", URL, flush=True)
+                    return
+                time.sleep(2)
         raise Error("Open WebUI not healthy; inspect aiw open-webui logs")
 
     def check_port(self):
@@ -229,7 +258,8 @@ class Workbench:
                 raise Error("Local port 3000 is occupied; no service started") from exc
 
     def install(self, yes):
-        self.guard_runtime()
+        with progress("Checking rootless Podman before installation"):
+            self.guard_runtime()
         if self.selected() is not None:
             self.require_data()
             self.require_service()
@@ -243,8 +273,10 @@ class Workbench:
             if self.property("LoadState") != "not-found":
                 raise Error("Systemd service name already in use")
             self.check_port()
-            podman("pull", IMAGE + tag)
-            podman("volume", "create", VOLUME)
+            with progress(f"Downloading official Open WebUI image {tag}"):
+                podman("pull", IMAGE + tag)
+            with progress("Creating persistent Open WebUI data volume"):
+                podman("volume", "create", VOLUME)
             with self.secret.open("x") as out:
                 out.write("WEBUI_SECRET_KEY=" + secrets.token_hex(32) + "\n")
             self.write_unit(tag)
@@ -254,29 +286,33 @@ class Workbench:
         tag = self.selected()
         if tag is None:
             raise Error("Not installed; use aiw open-webui install")
-        self.guard_runtime()
-        self.require_data()
-        self.require_service()
-        self.inspect()
+        with progress("Checking rootless Podman, service and persistent data"):
+            self.guard_runtime()
+            self.require_data()
+            self.require_service()
+            self.inspect()
         return tag
 
     def start(self):
         self.require_installed()
         if self.active() != "active":
             self.check_port()
-            systemd("start", SERVICE)
+            with progress("Starting Open WebUI via systemd (container initialization)"):
+                systemd("start", SERVICE)
         self.wait()
 
     def stop(self):
         self.require_installed()
-        systemd("stop", SERVICE)
+        with progress("Stopping Open WebUI; preserving data"):
+            systemd("stop", SERVICE)
         print("[OK] Stopped; persistent volume retained.")
 
     def backup(self, tag, image_id):
         directory = Path(tempfile.mkdtemp(prefix=time.strftime("%Y%m%dT%H%M%S-"), dir=self.state))
         archive = directory / "data.tar"
         # The old service is stopped; keep archives, including failed attempts, for diagnosis.
-        podman("volume", "export", "--output", str(archive), VOLUME)
+        with progress("Backing up stopped Open WebUI data volume"):
+            podman("volume", "export", "--output", str(archive), VOLUME)
         if not archive.is_file() or archive.stat().st_size == 0:
             raise Error("Backup archive missing/empty")
         shutil.copyfile(self.secret, directory / "webui.env")
@@ -302,9 +338,11 @@ class Workbench:
                 raise Error("Previous image identity unavailable")
             if row and row.get("Image", "").removeprefix("sha256:") != image_id.removeprefix("sha256:"):
                 raise Error("Running image differs from configured image")
-            podman("pull", IMAGE + tag)
+            with progress(f"Downloading official Open WebUI image {tag}"):
+                podman("pull", IMAGE + tag)
             was_running = self.active() == "active"
-            systemd("stop", SERVICE)
+            with progress("Stopping Open WebUI for consistent backup"):
+                systemd("stop", SERVICE)
             try:
                 remaining = self.inspect()
                 if remaining and remaining["State"]["Running"]:
@@ -312,7 +350,8 @@ class Workbench:
                 self.backup(current, image_id)
             except Exception:
                 if was_running:
-                    systemd("start", SERVICE)
+                    with progress("Backup failed; restarting previous service"):
+                        systemd("start", SERVICE)
                 raise
             self.write_unit(tag)
             self.start()
@@ -327,7 +366,8 @@ class Workbench:
             browser = shutil.which("xdg-open")
         print("Open in your browser:", URL)
         if browser:
-            subprocess.run([browser, URL], check=False)
+            with progress("Opening the browser"):
+                subprocess.run([browser, URL], check=False)
 
 
 def main():
@@ -353,6 +393,7 @@ def main():
             w.update("--repository" if args.repository else args.version, args.yes)
         elif args.action == "logs":
             w.require_installed()
+            print("[..] Following Open WebUI logs (Ctrl+C to return)", flush=True)
             command("journalctl", "--user", "-u", SERVICE, "-n", "200", "-f")
         else:
             w.require_installed()

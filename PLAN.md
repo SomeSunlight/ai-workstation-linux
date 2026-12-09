@@ -7,9 +7,9 @@ Owner-approved fresh install only; no Docker data migration. Official stable v0.
 - [x] Recover accepted old implementation and review official runtime approach; owner narrowed scope to fresh install.
 - [x] Implement optional rootless service and independent operator actions (candidate; runtime qualification pending).
 - [x] Implement guarded version update with stopped-volume backup and health verification (candidate).
-- [x] Add focused offline checks and owner test instructions; execution/CI results pending.
+- [x] Add focused offline checks and owner test instructions; first PR CI run 48096600774 passed before feedback refinement.
 - [x] Owner reports Open WebUI works on WSL (2026-12-09); silent wait on Open in browser is the only reported defect.
-- [ ] Add immediate operation-specific messages and periodic feedback after two seconds of waiting; test output and preserve existing data/Quadlet.
+- [x] Implement immediate operation-specific messages and periodic feedback after two seconds of waiting; existing data/Quadlet definition unchanged. Added regression tests; execution pending.
 - [ ] Confirm revised UX, remaining explicit persistence/Dispatcher/update checks as applicable, and exact-head review/merge gate.
 - [ ] After Linux acceptance, reconcile duplicate legacy Linux code in Windows repo via separate reviewed PR.
 
