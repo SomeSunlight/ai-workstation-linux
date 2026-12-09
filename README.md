@@ -50,7 +50,7 @@ cross-repository production cutover is complete.
 
 ## Optional Open WebUI
 
-Review candidate (#16): [install and operate Open WebUI](docs/open-webui.md) as a separate rootless Podman service via `aiw open-webui` or menu item 5. No migration, no additional Docker runtime. Existing Hermes operations are unchanged; live WSL acceptance is pending.
+Owner-accepted on WSL (#16 / PR #17, merged 2026-12-09): [install and operate Open WebUI](docs/open-webui.md) as a separate rootless Podman service via `aiw open-webui` or menu item 5. No migration, no additional Docker runtime. Existing Hermes operations are unchanged. The revised startup progress feedback passed CI; native bare-metal and separate live update qualification remain open.
 
 ## Linux entrypoints
 

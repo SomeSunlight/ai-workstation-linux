@@ -1,17 +1,18 @@
 # AI Workstation Linux — development and acceptance plan
 
-## 2026-12-08 — Open WebUI (#16)
+## 2026-12-09 — Open WebUI accepted (#16 / PR #17)
 
 Owner-approved fresh install only; no Docker data migration. Official stable v0.14.0 (upstream release 2026-12-07). Rootless Podman user Quadlet, no OpenShell dependency; explicit lifecycle, no automatic start at boot. Preserve existing registered aiw and NemoClaw command behavior. Scope: CLI/menu, Open WebUI module, version pin, docs and focused tests/CI. Windows cleanup is a separate post-acceptance PR; native Windows WebUI is unaffected.
 
 - [x] Recover accepted old implementation and review official runtime approach; owner narrowed scope to fresh install.
-- [x] Implement optional rootless service and independent operator actions (candidate; runtime qualification pending).
+- [x] Implement optional rootless service and independent operator actions (owner reports working on WSL).
 - [x] Implement guarded version update with stopped-volume backup and health verification (candidate).
 - [x] Add focused offline checks and owner test instructions; first PR CI run 48096600774 passed before feedback refinement.
 - [x] Owner reports Open WebUI works on WSL (2026-12-09); silent wait on Open in browser is the only reported defect.
-- [x] Implement immediate operation-specific messages and periodic feedback after two seconds of waiting; existing data/Quadlet definition unchanged. Added regression tests; execution pending.
-- [ ] Confirm revised UX, remaining explicit persistence/Dispatcher/update checks as applicable, and exact-head review/merge gate.
-- [ ] After Linux acceptance, reconcile duplicate legacy Linux code in Windows repo via separate reviewed PR.
+- [x] Implement immediate operation-specific messages and periodic feedback after two seconds of waiting; existing data/Quadlet definition unchanged. Regression tests and both exact-head CI jobs passed ([run 48296985451](https://github.com/SomeSunlight/ai-workstation-linux/actions/runs/48296985451)).
+- [x] Owner explicitly accepted PR #17; squash-merged into main as `356422e269ea428bea1b88d22e3abb4d7a3b7d5e` on 2026-12-09. No separate claim that each persistence/Dispatcher/update live scenario was exercised.
+- [ ] Separate Windows cleanup [#89](https://github.com/SomeSunlight/ai-workstation/issues/89) authorized; Linux prerequisite now satisfied. Preserve native Windows WebUI and old runtime data.
+- [ ] Broader operator progress audit [#18](https://github.com/SomeSunlight/ai-workstation-linux/issues/18) becomes real downstream adoption/remediation sample for [ContextCanon #157](https://github.com/SomeSunlight/context-canon/issues/157); do not duplicate the shared Rule locally.
 
 ## 2026-11-25 — temporary Error recovery (#11 / PR #12)
 
