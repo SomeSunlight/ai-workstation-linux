@@ -48,6 +48,10 @@ Windows/Linux handoff [PR #85](https://github.com/SomeSunlight/ai-workstation/pu
 has **merged**. A working penguin is not proof that the entire
 cross-repository production cutover is complete.
 
+## Optional Open WebUI
+
+Review candidate (#16): [install and operate Open WebUI](docs/open-webui.md) as a separate rootless Podman service via `aiw open-webui` or menu item 5. No migration, no additional Docker runtime. Existing Hermes operations are unchanged; live WSL acceptance is pending.
+
 ## Linux entrypoints
 
 ```bash

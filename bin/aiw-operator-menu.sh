@@ -327,16 +327,33 @@ operator_advanced_menu() {
     done
 }
 
+open_webui_menu() {
+    local choice action
+    while true; do
+        printf '\nOpen WebUI — independent rootless Podman service\n'
+        printf ' 1) Open in browser\n 2) Install (fresh)\n 3) Start\n 4) Stop\n 5) Restart\n 6) Status\n 7) Logs\n 8) Update application\n 0) Back\n'
+        read -r -p 'Selection: ' choice || return
+        case "$choice" in
+            1) action=open ;; 2) action=install ;; 3) action=start ;;
+            4) action=stop ;; 5) action=restart ;; 6) action=status ;;
+            7) action=logs ;; 8) action=update ;; 0|'') return ;;
+            *) printf 'Choose a displayed option.\n'; continue ;;
+        esac
+        python3 "$ROOT/bin/aiw-open-webui.py" "$action" || printf 'Open WebUI action stopped; see message above.\n' >&2
+    done
+}
+
 operator_menu() {
     local choice
     while true; do
-        printf '\n🐧  AIW Linux — Hermes sandboxes\n'
+        printf '\n🐧  AIW Linux — Workstation\n'
         show_version
         gateway_summary
         printf ' 1) My Hermes sandboxes (chat / resume / start / stop)\n'
         printf ' 2) Create another Hermes sandbox (NemoClaw wizard)\n'
         printf ' 3) Shared gateway / post-reboot host preparation\n'
         printf ' 4) Advanced / diagnostics\n'
+        printf ' 5) Open WebUI (human workbench)\n'
         printf ' q) Exit AIW (remain in Linux shell)\n'
         read -r -p 'Selection: ' choice || return
         case "$choice" in
@@ -344,6 +361,7 @@ operator_menu() {
             2) operator_onboard || printf 'Onboarding stopped; no automatic rebuild.\n' >&2 ;;
             3) gateway_menu ;;
             4) operator_advanced_menu ;;
+            5) open_webui_menu ;;
             q|Q) return ;;
             '') printf 'Enter cancelled; still in AIW. Use q to exit.\n' ;;
             *) printf 'Choose a displayed option.\n' ;;

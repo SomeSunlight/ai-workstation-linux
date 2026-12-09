@@ -1,5 +1,18 @@
 # AI Workstation Linux — development and acceptance plan
 
+## 2026-12-08 — Open WebUI (#16)
+
+Owner-approved fresh install only; no Docker data migration. Official stable v0.14.0 (upstream release 2026-12-07). Rootless Podman user Quadlet, no OpenShell dependency; explicit lifecycle, no automatic start at boot. Preserve existing registered aiw and NemoClaw command behavior. Scope: CLI/menu, Open WebUI module, version pin, docs and focused tests/CI. Windows cleanup is a separate post-acceptance PR; native Windows WebUI is unaffected.
+
+- [x] Recover accepted old implementation and review official runtime approach; owner narrowed scope to fresh install.
+- [x] Implement optional rootless service and independent operator actions (candidate; runtime qualification pending).
+- [x] Implement guarded version update with stopped-volume backup and health verification (candidate).
+- [x] Add focused offline checks and owner test instructions; first PR CI run 48096600774 passed before feedback refinement.
+- [x] Owner reports Open WebUI works on WSL (2026-12-09); silent wait on Open in browser is the only reported defect.
+- [x] Implement immediate operation-specific messages and periodic feedback after two seconds of waiting; existing data/Quadlet definition unchanged. Added regression tests; execution pending.
+- [ ] Confirm revised UX, remaining explicit persistence/Dispatcher/update checks as applicable, and exact-head review/merge gate.
+- [ ] After Linux acceptance, reconcile duplicate legacy Linux code in Windows repo via separate reviewed PR.
+
 ## 2026-11-25 — temporary Error recovery (#11 / PR #12)
 
 - [x] Confirm pinned OpenShell 0.0.116 and independent upstream phase-only precedent (#3440).
@@ -9,7 +22,7 @@
 - [x] Owner live test: subsequent normal stop/start and autonomous WhatsApp communication passed (2026-11-25).
 - [x] Record premature NemoClaw startup probe and unknown WhatsApp diagnostics despite working service; do not rebuild on this evidence.
 - [x] Final exact-head CI green; owner squash-merged PR #12 (`5d1cde5`).
-- [ ] Merge this documentation-only baseline checkpoint.
+- [x] Documentation-only baseline checkpoint merged as PR #14 (`e6144bf`, 2026-12-08).
 - [ ] Remove emergency helper when NemoClaw pins a release with adequate native Error recovery. No new recovery infrastructure.
 - [x] PRs #9 and #10 also squash-merged after green exact-head CI (`bcf47e4`, `3ae70cb`); live UX checks remain deferred to next onboarding.
 - [ ] Share short confirmation on upstream OpenShell #3440; connector returned HTTP 403, owner can post manually.

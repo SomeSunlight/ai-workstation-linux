@@ -201,7 +201,8 @@ if grep -q ' exec ' "$trace"; then exit 1; fi
 # Short, layered menu; numbered sandbox, optional status, explicit meaning.
 smoke_step "Navigate multi-sandbox menu with pre-defined MOCK answers"
 printf '1\n1\n1\n0\nq\n' | invoke menu > "$tmp/menu.log"
-grep -Fq 'AIW Linux — Hermes sandboxes' "$tmp/menu.log"
+grep -Fq 'AIW Linux — Workstation' "$tmp/menu.log"
+grep -Fq '5) Open WebUI (human workbench)' "$tmp/menu.log"
 grep -Fq '1) My Hermes sandboxes' "$tmp/menu.log"
 grep -Fq '2) Create another Hermes sandbox' "$tmp/menu.log"
 grep -Fq '3) Shared gateway' "$tmp/menu.log"
