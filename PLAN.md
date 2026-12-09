@@ -8,7 +8,9 @@ Owner-approved fresh install only; no Docker data migration. Official stable v0.
 - [x] Implement optional rootless service and independent operator actions (candidate; runtime qualification pending).
 - [x] Implement guarded version update with stopped-volume backup and health verification (candidate).
 - [x] Add focused offline checks and owner test instructions; execution/CI results pending.
-- [ ] Owner live WSL test (including persistence, Dispatcher and coexistence); review/merge gate.
+- [x] Owner reports Open WebUI works on WSL (2026-12-09); silent wait on Open in browser is the only reported defect.
+- [ ] Add immediate operation-specific messages and periodic feedback after two seconds of waiting; test output and preserve existing data/Quadlet.
+- [ ] Confirm revised UX, remaining explicit persistence/Dispatcher/update checks as applicable, and exact-head review/merge gate.
 - [ ] After Linux acceptance, reconcile duplicate legacy Linux code in Windows repo via separate reviewed PR.
 
 ## 2026-11-25 — temporary Error recovery (#11 / PR #12)
