@@ -9,19 +9,6 @@
       "core": "2.21.1",
       "lint": "26.6.0"
     },
-    "nemoclaw_podman": {
-      "ubuntu": {
-        "release": "26.04"
-      },
-      "podman": {
-        "minimum_version": "5.0.0",
-        "apt_package_version": "5.7.0+ds2-3build1"
-      },
-      "nemoclaw": {
-        "repository": "https://github.com/NVIDIA/NemoClaw.git",
-        "commit": "6f36feffb7a0f448194eafef3042e7ad47faa0de"
-      }
-    },
     "open_webui": {
       "image": "ghcr.io/open-webui/open-webui:v0.14.0"
     }

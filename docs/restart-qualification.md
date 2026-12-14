@@ -1,5 +1,9 @@
 # Controlled Hermes recovery and restart qualification
 
+> **Historical evidence only.** Superseded by the Issue #20 greenfield Agent
+> Configs Fast Track. Do not execute the former migration, recovery or setup
+> commands. For current operations see [operator guide](operator.md).
+
 **Status (2026-11-22): Windows-reboot recovery WORKED on the owner's
 real `testhermes03` sandbox.** The NVIDIA host-loopback alias was
 missing after reboot and was restored **only after the operator explicitly

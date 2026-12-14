@@ -21,4 +21,10 @@ mkdir "$stage/codex"; tar -xzf "$stage/codex.tgz" -C "$stage/codex"
 "$stage/codex/bin/codex" resume --help | grep -F -- '--last'
 # Native bundle and both upstream binaries, including the checksum and attestations.
 env -u XDG_CONFIG_HOME -u XDG_STATE_HOME HOME="$stage/home" "$ROOT/bin/aiw-agent-bundle" install
-echo '[OK] Upstream release executables and native Codex policy verified.'
+# Compile the actual Hermes generator output through the verified release.
+# Native compile is offline: no credentials, provider, gateway or target changes.
+nemo="$(HOME="$stage/home" "$ROOT/bin/aiw-agent-bundle" path)"
+python3 "$ROOT/agents/hermes/deployment.py" deadbeef-0000-4000-8000-000000000001 "$(id -u)" "$(pin images.hermes)" openai/gpt-4o-mini > "$stage/hermes.yaml"
+env -u OPENROUTER_API_KEY -u XDG_CONFIG_HOME -u XDG_STATE_HOME HOME="$stage/home" "$nemo" compile "$stage/hermes.yaml" --output "$stage/hermes-tofu"
+test -d "$stage/hermes-tofu"
+echo '[OK] Upstream executables, native Codex policy and actual Hermes compile verified.'

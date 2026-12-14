@@ -1,5 +1,9 @@
 # Hermes backup and transfer — use the official tool (#78)
 
+> **Historical evidence only.** Superseded by the Issue #20 greenfield Agent
+> Configs Fast Track. Do not execute the former migration, recovery or setup
+> commands. For current operations see [operator guide](operator.md).
+
 **Applies to:** existing `AIW-Nemo` WSL distro, rootless Podman,
 NemoClaw/OpenShell, sandbox `testhermes01`. The clean-room
 `Ubuntu-26.04` is a separate **host installer** test, not a Hermes

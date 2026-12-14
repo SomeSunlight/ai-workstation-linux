@@ -112,6 +112,8 @@ workflow are independent of agent setup. It uses only loopback port 3000.
 ## Qualification boundary
 
 Source and GitHub Actions verification are distinct from actual runtime
-checks. Native image build, package installation, gateway mTLS, policy
+checks. CI builds and runs the native Codex image without OpenShell, pulls the
+pinned Hermes image, verifies vendor artifacts and lints the policy.
+Installation of the gateway package, gateway mTLS, actual sandbox policy
 enforcement, interactive login, inference and reboot persistence must pass
 on the target WSL host. No automatic merge or live production changes.

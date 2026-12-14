@@ -44,12 +44,11 @@ class AgentContract(unittest.TestCase):
         script = read("bin/aiw-hermes")
         self.assertIn('nemo apply "$CONFIG"', script)
         self.assertIn('nemo plan "$CONFIG"', script)
-        self.assertIn('"env":"OPENROUTER_API_KEY"', script)
+        self.assertIn('"env":"OPENROUTER_API_KEY"', read("agents/hermes/deployment.py"))
         self.assertIn("nemo_fabric_adapters.hermes.terminal", script)
         # Execute the actual embedded configuration generator, independently of Podman.
         import subprocess, sys
-        source = script.split("<<'PY' > \"$CONFIG\"\n",1)[1].split("\nPY\n",1)[0]
-        p = subprocess.run([sys.executable,"-c",source,"deadbeef-0000-4000-8000-000000000001","1000","example@sha256:"+"a"*64,"openai/gpt-4o-mini"],check=True,capture_output=True,text=True)
+        p = subprocess.run([sys.executable,str(ROOT / "agents/hermes/deployment.py"),"deadbeef-0000-4000-8000-000000000001","1000","example@sha256:"+"a"*64,"openai/gpt-4o-mini"],check=True,capture_output=True,text=True)
         cfg = json.loads(p.stdout)
         self.assertEqual(cfg["spec"]["gateway"]["target"]["podman"]["engine"],"unix:///run/user/1000/podman/podman.sock")
         self.assertEqual(cfg["spec"]["sandboxes"]["hermes"]["agent"]["inference"]["routes"][0]["overrides"]["model"],"openai/gpt-4o-mini")
