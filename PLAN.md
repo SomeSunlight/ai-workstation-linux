@@ -3,19 +3,19 @@
 ## 2026-12-14 — Codex integration and upstream transition (#20 / PR #21)
 
 Fast Track status — ACTIVE
-Scope: qualify a safe upstream path, optional Codex integration and live acceptance.
+Scope: greenfield Agent Configs v0.1.0 installation, optional Codex and Hermes deployment, operator integration, private installation logs and live acceptance. Preserve independent Open WebUI.
 Deferred ceremony: final CI and review polish until coherent candidate.
 Exit: owner acceptance candidate; no automatic merge.
 
 - [x] Recover experimental evidence and verify open PR #21 head `0cc080c54fa8ccca74770d4be074bbdbc35cd912`.
 - [x] Verify latest published releases: NemoClaw v0.1.0 (2026-12-04), OpenShell v0.1.12 (2026-12-08); NemoClaw v0.1.0 pins OpenShell 0.1.10. Its migration guide explicitly requires a separate deployment, not an in-place upgrade of v0.
-- [ ] Determine latest supported v0 maintenance path and assess whether it can safely upgrade the existing Hermes installation; otherwise retain it unchanged.
+- [x] Owner superseded migration requirement: greenfield deployment; no legacy state migration or v0 maintenance qualification required. Do not automatically delete existing host resources.
 - [ ] Qualify the official v0.1.0 Codex image and subscription authentication in a separate deployment; prefer upstream-native workflows over custom installers.
 - [ ] Implement optional AIW operator integration and focused offline tests based on the verified CLI contract.
 - [ ] Owner-side live deployment and acceptance: scoped Git push, restart/session/workspace persistence, policy denial and host isolation, Hermes regression, token renewal where feasible.
 - [ ] Exact-head CI and owner review; no merge.
 
-No further Codex experiments or database patches on OpenShell 0.0.116. Do not replace the existing Hermes CLI, gateway or native data with Agent Configs. See [upstream migration guide](https://github.com/NVIDIA/NemoClaw/blob/v0.1.0/docs/get-started/migration.md) and [version pins](https://github.com/NVIDIA/NemoClaw/blob/v0.1.0/versions.json).
+No further Codex experiments or database patches on OpenShell 0.0.116. No compatibility or migration requirement for legacy NemoClaw state; fresh deployment only. No implicit deletion of existing resources. See [upstream migration guide](https://github.com/NVIDIA/NemoClaw/blob/v0.1.0/docs/get-started/migration.md) and [version pins](https://github.com/NVIDIA/NemoClaw/blob/v0.1.0/versions.json).
 
 ## 2026-12-09 — Open WebUI accepted (#16 / PR #17)
 
