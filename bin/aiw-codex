@@ -18,6 +18,7 @@ gateway_config() {
 }
 verify_gateway() {
     [[ -f "$RECEIPT" && ! -L "$RECEIPT" && "$(cat "$RECEIPT")" == "$VERSION" ]] || fail 'Dedicated gateway not registered. Run codex install.'
+    [[ ! -e "$HOME/.config/openshell/gateway.toml" ]] || fail 'Unexpected gateway.toml.'
     [[ -f "$ENVFILE" && ! -L "$ENVFILE" && "$(cat "$ENVFILE")" == "$(gateway_config)" ]] || fail 'Gateway configuration changed; review before proceeding.'
     [[ "$(dpkg-query -W -f='${Version}' openshell 2>/dev/null)" == "$VERSION-1" ]] || fail 'OpenShell package pin mismatch.'
 }
@@ -29,6 +30,7 @@ install_gateway() {
     installed="$(dpkg-query -W -f='${Version}' openshell 2>/dev/null || true)"
     expected="$(gateway_config)"
     if [[ -e "$ENVFILE" || -L "$ENVFILE" ]]; then
+        [[ ! -e "$HOME/.config/openshell/gateway.toml" ]] || fail 'Unexpected gateway.toml; refusing to adopt.'
         [[ -f "$ENVFILE" && ! -L "$ENVFILE" && "$(cat "$ENVFILE")" == "$expected" ]] || fail 'Unrecognized existing gateway config.'
     else
         [[ -z "$installed" && ! -e "$HOME/.local/state/openshell" && ! -e "$HOME/.config/openshell" ]] || fail 'Unrecognized existing OpenShell installation.'

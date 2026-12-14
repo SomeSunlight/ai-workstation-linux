@@ -21,9 +21,11 @@ runtime_check() {
     local socket="/run/user/$(id -u)/podman/podman.sock"
     [[ -S "$socket" && -O "$socket" ]] || fail 'Current-user Podman socket unavailable. Run explicit host install.'
     systemctl --user is-active --quiet podman.socket || fail 'Podman socket inactive.'
+    local version
+    version="$(podman --version | awk '{print $3}')"
+    [[ "$version" =~ ^([0-9]+)\. ]] && (( BASH_REMATCH[1] >= 5 )) || fail "Podman 5+ required."
     podman --remote --url "unix://$socket" info --format json | python3 -c 'import json,sys
 d=json.load(sys.stdin); h=d["host"]
-assert int(d["version"]["Version"].split(".")[0])>=5, "Podman 5+ required"
 assert h["security"]["rootless"] is True, "Rootless Podman required"
 assert h["cgroupVersion"]=="v2", "cgroups v2 required"
 assert h["networkBackend"]=="netavark", "Netavark required"'

@@ -235,7 +235,7 @@ The experimental phase is closed; full qualification is not complete. See docs/c
 - [x] Source-level architecture: Agent Configs v0.1.0 requires managed inference and its declared auth is API-key only; native Codex subscription/session path uses matching OpenShell package, official Codex base plus pinned standalone CLI and Git, explicitly isolated rootless gateway. No API-key fallback. Source implementation now committed; actual WSL lifecycle remains unqualified.
 - [x] Public greenfield host/Codex/Hermes entrypoints, native Agent Configs plan/apply and terminal, independent Open WebUI preserved; documentation updated. Legacy source cleanup and focused CI follow.
 - [ ] Align Windows bootstrap/launcher in separate PR: exactly AIW-Linux, one persistent desktop launcher, protect Ubuntu-24.04 and productive services.
-- [ ] Focused tests, full exact-head CI and review candidate; owner-only interactive authentication and acceptance (Git push, session/workspace persistence, isolation, Hermes, Open WebUI).
+- [ ] Focused Greenfield tests and actual upstream executable/policy checks added; inspect exact-head CI and correct failures. Owner-only interactive authentication and acceptance (Git push, session/workspace persistence, isolation, Hermes, Open WebUI) remain separate.
 
 Exit: implementation and automated qualification ready for owner practical acceptance; no automatic merge. No migration, database patches, sandbox recovery, API-key fallback or ContextCanon workload changes.
 

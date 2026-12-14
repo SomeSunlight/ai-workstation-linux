@@ -1,0 +1,56 @@
+#!/usr/bin/env python3
+"""Source contracts, not a substitute for live OpenShell enforcement."""
+import json
+import pathlib
+import re
+import unittest
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+def read(name):
+    return (ROOT / name).read_text()
+class AgentContract(unittest.TestCase):
+    def test_policy(self):
+        policy = json.loads(read("agents/codex/policy.yaml"))
+        self.assertEqual(policy["landlock"]["compatibility"], "hard_requirement")
+        self.assertEqual(policy["process"]["run_as_user"], "10001")
+        self.assertFalse(policy["filesystem_policy"]["include_workdir"])
+        self.assertEqual(set(policy["filesystem_policy"]["read_write"]), {"/sandbox", "/tmp", "/dev/null"})
+        hosts = {e["host"] for rule in policy["network_policies"].values() for e in rule["endpoints"]}
+        self.assertEqual(hosts, {"auth.openai.com","chatgpt.com","github.com","api.github.com","codeload.github.com","raw.githubusercontent.com","release-assets.githubusercontent.com","pypi.org","files.pythonhosted.org"})
+        for rule in policy["network_policies"].values():
+            for e in rule["endpoints"]:
+                self.assertEqual(e["port"], 443)
+                self.assertNotIn("*", e["host"])
+            for binary in rule["binaries"]:
+                self.assertTrue(binary["path"].startswith("/"))
+                self.assertNotIn("*", binary["path"])
+    def test_pins(self):
+        p = json.loads(read("config/agent-configs.json"))
+        self.assertEqual(p["codex"]["tag"], "rust-v0.177.4")
+        for hashes in (p["codex"]["archives"], p["openshell_packages"]):
+            self.assertEqual(set(hashes), {"amd64", "arm64"})
+            for value in hashes.values():
+                self.assertRegex(value, r"^[a-f0-9]{64}$")
+    def test_codex_native_boundary(self):
+        script = read("bin/aiw-codex")
+        for value in ("--no-auto-providers","--detach -- /usr/bin/sleep infinity","sandbox exec -n", "codex login --device-auth","resume --last","SQLITE_TMPDIR=/sandbox/.tmp","--ask-for-approval on-request","unset OPENAI_API_KEY CODEX_API_KEY"):
+            self.assertIn(value, script)
+        for value in ("sandbox connect","sandbox delete","--privileged","--env-from","--gateway-insecure","sudo podman"):
+            self.assertNotIn(value, script)
+        image = read("agents/codex/Containerfile")
+        for value in ("USER 10001:10001","WORKDIR /sandbox","sha256sum -c -","git --version"):
+            self.assertIn(value, image)
+    def test_hermes_native_deployment(self):
+        script = read("bin/aiw-hermes")
+        self.assertIn('nemo apply "$CONFIG"', script)
+        self.assertIn('nemo plan "$CONFIG"', script)
+        self.assertIn('"env":"OPENROUTER_API_KEY"', script)
+        self.assertIn("nemo_fabric_adapters.hermes.terminal", script)
+        # Execute the actual embedded configuration generator, independently of Podman.
+        import subprocess, sys
+        source = script.split("<<'PY' > \"$CONFIG\"\n",1)[1].split("\nPY\n",1)[0]
+        p = subprocess.run([sys.executable,"-c",source,"deadbeef-0000-4000-8000-000000000001","1000","example@sha256:"+"a"*64,"openai/gpt-4o-mini"],check=True,capture_output=True,text=True)
+        cfg = json.loads(p.stdout)
+        self.assertEqual(cfg["spec"]["gateway"]["target"]["podman"]["engine"],"unix:///run/user/1000/podman/podman.sock")
+        self.assertEqual(cfg["spec"]["sandboxes"]["hermes"]["agent"]["inference"]["routes"][0]["overrides"]["model"],"openai/gpt-4o-mini")
+if __name__ == "__main__":
+    unittest.main()
