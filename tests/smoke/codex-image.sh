@@ -4,17 +4,17 @@ ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)"
 source "$ROOT/bin/aiw-common.sh"
 # CI runner only. No live gateway, secrets, privileged containers or host mounts.
 podman --version
-podman build --pull=missing --build-arg "BASE=$(pin images.codex)" \
+podman build --pull=missing --build-arg "BASE=$(pin codex.base_image)" \
     --build-arg "CODEX_TAG=$(pin codex.tag)" --build-arg "CODEX_SHA=$(pin codex.archives.amd64)" \
     --build-arg CODEX_ARCH=x86_64 -t localhost/aiw-codex:ci -f "$ROOT/agents/codex/Containerfile" "$ROOT/agents/codex"
 podman run --rm --network=none --entrypoint /bin/sh localhost/aiw-codex:ci -ec '
-test "$(id -u)" = 10001
+test "$(id -un)" = sandbox
 test "$(readlink -f "$(command -v codex)")" = /opt/aiw-codex/bin/codex
 codex --version
 git --version
 uv --version
 test -x /usr/lib/git-core/git-remote-http
-test -x /usr/local/bin/python3.14
+test -x /opt/aiw-python/bin/python3.14
 test ! -e /mnt/c
 test ! -S /run/podman/podman.sock
 '

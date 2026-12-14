@@ -23,8 +23,8 @@
     "compatibility": "hard_requirement"
   },
   "process": {
-    "run_as_user": "10001",
-    "run_as_group": "10001"
+    "run_as_user": "sandbox",
+    "run_as_group": "sandbox"
   },
   "network_policies": {
     "subscription": {
@@ -85,6 +85,12 @@
         },
         {
           "path": "/usr/local/bin/uv"
+        },
+        {
+          "path": "/usr/bin/git"
+        },
+        {
+          "path": "/usr/bin/gh"
         }
       ]
     },
@@ -104,7 +110,7 @@
       ],
       "binaries": [
         {
-          "path": "/usr/local/bin/python3.14"
+          "path": "/opt/aiw-python/bin/python3.14"
         },
         {
           "path": "/usr/local/bin/uv"

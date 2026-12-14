@@ -72,13 +72,13 @@ build_image() {
     local arch
     case "$(dpkg --print-architecture)" in amd64) arch=x86_64;; arm64) arch=aarch64;; *) fail 'Unsupported architecture';; esac
     if podman image exists "$IMAGE"; then
-        [[ "$(podman image inspect --format '{{index .Labels "io.aiw.codex.release"}}' "$IMAGE")" == "$(pin codex.tag)" ]] || fail 'Unrecognized existing local image.'
+        [[ "$(podman image inspect --format '{{index .Labels "io.aiw.codex.release"}}' "$IMAGE")" == "$(pin codex.tag)" && "$(podman image inspect --format '{{index .Labels "io.aiw.codex.base"}}' "$IMAGE")" == "$(pin codex.base_image)" ]] || fail 'Unrecognized existing local image.'
         return
     fi
     step 'Build Codex development image from official base' podman build --pull=missing \
-        --build-arg "BASE=$(pin images.codex)" --build-arg "CODEX_TAG=$(pin codex.tag)" \
+        --build-arg "BASE=$(pin codex.base_image)" --build-arg "CODEX_TAG=$(pin codex.tag)" \
         --build-arg "CODEX_SHA=$(pin "codex.archives.$(dpkg --print-architecture)")" --build-arg "CODEX_ARCH=$arch" \
-        --label "io.aiw.codex.release=$(pin codex.tag)" -t "$IMAGE" -f "$ROOT/agents/codex/Containerfile" "$ROOT/agents/codex"
+        --label "io.aiw.codex.release=$(pin codex.tag)" --label "io.aiw.codex.base=$(pin codex.base_image)" -t "$IMAGE" -f "$ROOT/agents/codex/Containerfile" "$ROOT/agents/codex"
 }
 create_sandbox() {
     local names

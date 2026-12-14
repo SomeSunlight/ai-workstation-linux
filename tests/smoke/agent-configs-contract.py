@@ -11,7 +11,7 @@ class AgentContract(unittest.TestCase):
     def test_policy(self):
         policy = json.loads(read("agents/codex/policy.yaml"))
         self.assertEqual(policy["landlock"]["compatibility"], "hard_requirement")
-        self.assertEqual(policy["process"]["run_as_user"], "10001")
+        self.assertEqual(policy["process"]["run_as_user"], "sandbox")
         self.assertFalse(policy["filesystem_policy"]["include_workdir"])
         self.assertEqual(set(policy["filesystem_policy"]["read_write"]), {"/sandbox", "/tmp", "/dev/null"})
         hosts = {e["host"] for rule in policy["network_policies"].values() for e in rule["endpoints"]}
@@ -26,6 +26,7 @@ class AgentContract(unittest.TestCase):
     def test_pins(self):
         p = json.loads(read("config/agent-configs.json"))
         self.assertEqual(p["codex"]["tag"], "rust-v0.177.4")
+        self.assertRegex(p["codex"]["base_image"], r"^ghcr\.io/nvidia/openshell-community/sandboxes/base@sha256:[a-f0-9]{64}$")
         for hashes in (p["codex"]["archives"], p["openshell_packages"]):
             self.assertEqual(set(hashes), {"amd64", "arm64"})
             for value in hashes.values():
@@ -37,7 +38,7 @@ class AgentContract(unittest.TestCase):
         for value in ("sandbox connect","sandbox delete","--privileged","--env-from","--gateway-insecure","sudo podman"):
             self.assertNotIn(value, script)
         image = read("agents/codex/Containerfile")
-        for value in ("USER 10001:10001","WORKDIR /sandbox","sha256sum -c -","git --version"):
+        for value in ("USER sandbox","WORKDIR /sandbox","sha256sum -c -","git --version"):
             self.assertIn(value, image)
     def test_hermes_native_deployment(self):
         script = read("bin/aiw-hermes")

@@ -33,8 +33,10 @@ aiw codex shell
 ```
 
 The official NVIDIA Codex image contains a Fabric SDK adapter, not the
-standalone TUI and Git. The derived image adds the official pinned Codex
-package, Git, curl, ripgrep and uv. The Agent Configs v0.1.0 schema requires
+standalone TUI and Git. That SDK image also returned registry authorization failure in CI. The native
+Codex path extends the previously owner-tested, digest-pinned official
+OpenShell Community base, adding the pinned standalone Codex and uv.
+No custom gateway or inference provider is introduced. The Agent Configs v0.1.0 schema requires
 an inference route and only declares API-key authentication; its SDK runtime
 does not resume prior native threads. Therefore Codex uses the matching
 official OpenShell 0.1.10 package directly, not a fabricated inference route

@@ -236,6 +236,7 @@ The experimental phase is closed; full qualification is not complete. See docs/c
 - [x] Public greenfield host/Codex/Hermes entrypoints, native Agent Configs plan/apply and terminal, independent Open WebUI preserved; documentation updated. Legacy source cleanup and focused CI follow.
 - [ ] Align Windows bootstrap/launcher in separate PR: exactly AIW-Linux, one persistent desktop launcher, protect Ubuntu-24.04 and productive services.
 - [ ] Focused Greenfield tests and actual upstream executable/policy checks added; inspect exact-head CI and correct failures. Owner-only interactive authentication and acceptance (Git push, session/workspace persistence, isolation, Hermes, Open WebUI) remain separate.
+  - CI 49325563798: source/operator, actual upstream bundle/package/policy, and ContextCanon green; official SDK Codex image pull unauthorized. Switch native CLI to the previously owner-tested official OpenShell Community base, retain SDK release reference for provenance, and explicitly test Hermes registry access.
   - CI 49325274644 verified actual OpenShell 0.1.10 package/hash, offline policy lint, Codex 0.177.4 package/hash and native CLI flags. CI failures were inherited runner XDG variables in temporary-HOME fixtures; correct fixture isolation, not product security checks.
 
 Exit: implementation and automated qualification ready for owner practical acceptance; no automatic merge. No migration, database patches, sandbox recovery, API-key fallback or ContextCanon workload changes.
