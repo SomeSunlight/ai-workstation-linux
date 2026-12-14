@@ -224,3 +224,18 @@ No gateway upgrade, existing sandbox mutation, API-key fallback, or ContextCanon
 - [ ] Review exact-head CI and owner acceptance; no automatic merge.
 
 The experimental phase is closed; full qualification is not complete. See docs/codex-qualification.md for evidence and residual risks. Earlier no-upgrade/menu-deferred constraints are superseded by the above explicit owner decision; preserve existing Hermes state and avoid destructive changes.
+
+
+### Issue #20 — Greenfield Agent Configs Fast Track (2026-12-14)
+
+**Fast Track status — ACTIVE.** Owner authorizes the complete coherent implementation without intermediate review. Supersedes earlier migration and experimental sandbox preservation requirements. Owner reports experimental distributions, sandboxes, shortcuts and Terminal profiles removed. Protect Ubuntu-24.04 and productive Windows AI Workstation.
+
+- [x] Verify PR #21 head 6df7eb469622a74d16dc2dc9740c9b44a29c6d30 and accepted workflow; confirm documented Agent Configs v0.1.0 / OpenShell 0.1.10 pin and local rootless Podman 5+ option (https://docs.nvidia.com/nemoclaw/v1/prerequisites).
+- [ ] Verify immutable release artifacts, Codex/Hermes image and authentication contracts, native Podman deployment and persistent storage design.
+- [ ] Replace legacy installer/operator paths with thin native deployment, explicit lifecycle, safe resumption, private progress logs; preserve independent Open WebUI.
+- [ ] Align Windows bootstrap/launcher in separate PR: exactly AIW-Linux, one persistent desktop launcher, protect Ubuntu-24.04 and productive services.
+- [ ] Focused tests, full exact-head CI and review candidate; owner-only interactive authentication and acceptance (Git push, session/workspace persistence, isolation, Hermes, Open WebUI).
+
+Exit: implementation and automated qualification ready for owner practical acceptance; no automatic merge. No migration, database patches, sandbox recovery, API-key fallback or ContextCanon workload changes.
+
+Environment limitation: direct git ls-remote failed to resolve github.com; connector access works. Do not claim local checkout or executed runtime tests. Resume in a Git-capable environment or use verified connector-based source changes and CI where feasible.
