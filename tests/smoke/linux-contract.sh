@@ -10,6 +10,7 @@ for forbidden in curl sudo apt-get podman openshell gh; do
     printf '#!/bin/sh\necho "Unexpected side effect" >&2\nexit 77\n' > "$tmp/bin/$forbidden"
     chmod +x "$tmp/bin/$forbidden"
 done
+unset XDG_CONFIG_HOME XDG_STATE_HOME
 export HOME="$tmp/home" PATH="$tmp/bin:$PATH"
 ./install.sh --version | grep -Eq '^ai-workstation-linux 0\.1\.0( \(.*@[0-9a-f]{7})?'
 ./install.sh --help | grep -q 'No WSL/Windows operations'

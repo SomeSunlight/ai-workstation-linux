@@ -14,7 +14,7 @@ host_guard() {
         [[ "$ROOT" != /mnt/* && "$HOME" != /mnt/* ]] || fail 'Use the Linux filesystem, not a Windows mount.'
     fi
     [[ -z "${DOCKER_HOST:-}${DOCKER_CONTEXT:-}${CONTAINER_HOST:-}${CONTAINER_CONNECTION:-}" ]] || fail 'Refusing redirected container runtime.'
-    [[ -z "${XDG_CONFIG_HOME:-}${XDG_STATE_HOME:-}" ]] || fail 'Use the standard user config and state paths.'
+    [[ "${XDG_CONFIG_HOME:-$HOME/.config}" == "$HOME/.config" && "${XDG_STATE_HOME:-$HOME/.local/state}" == "$HOME/.local/state" ]] || fail 'Use the standard user config and state paths.'
 }
 runtime_check() {
     host_guard

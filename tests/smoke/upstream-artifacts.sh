@@ -20,5 +20,5 @@ mkdir "$stage/codex"; tar -xzf "$stage/codex.tgz" -C "$stage/codex"
 "$stage/codex/bin/codex" --help | grep -F -- '--no-daemon'
 "$stage/codex/bin/codex" resume --help | grep -F -- '--last'
 # Native bundle and both upstream binaries, including the checksum and attestations.
-HOME="$stage/home" "$ROOT/bin/aiw-agent-bundle" install
+env -u XDG_CONFIG_HOME -u XDG_STATE_HOME HOME="$stage/home" "$ROOT/bin/aiw-agent-bundle" install
 echo '[OK] Upstream release executables and native Codex policy verified.'

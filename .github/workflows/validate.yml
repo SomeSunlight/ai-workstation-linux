@@ -2,6 +2,9 @@ name: Validate Linux source
 on:
   push:
   pull_request:
+concurrency:
+  group: linux-validation-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -50,3 +53,9 @@ jobs:
       - uses: actions/checkout@v4
       - name: Verify pinned upstream artifacts and policy
         run: bash tests/smoke/upstream-artifacts.sh
+  codex-image:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build official-base development image and run offline tool smoke
+        run: bash tests/smoke/codex-image.sh
