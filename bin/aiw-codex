@@ -1,0 +1,111 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
+source "$ROOT/bin/aiw-common.sh"
+umask 077
+NAME=aiw-codex
+GATEWAY=aiw-codex
+ENVFILE="$HOME/.config/openshell/gateway.env"
+RECEIPT="$HOME/.local/state/aiw/codex-gateway"
+VERSION="$(pin openshell)"
+IMAGE="localhost/aiw-codex:$(pin codex.tag)"
+osh() {
+    env -u OPENSHELL_GATEWAY -u OPENSHELL_GATEWAY_ENDPOINT -u OPENSHELL_GATEWAY_INSECURE -u OPENSHELL_WORKSPACE \
+        /usr/bin/openshell --gateway "$GATEWAY" --workspace default "$@"
+}
+gateway_config() {
+    printf 'OPENSHELL_COMPUTE_DRIVER=podman\nOPENSHELL_SANDBOX_RUNTIME_IMAGE=%s\nOPENSHELL_SUPERVISOR_IMAGE=%s\n' "$(pin openshell_images.sandbox)" "$(pin openshell_images.supervisor)"
+}
+verify_gateway() {
+    [[ -f "$RECEIPT" && ! -L "$RECEIPT" && "$(cat "$RECEIPT")" == "$VERSION" ]] || fail 'Dedicated gateway not registered. Run codex install.'
+    [[ -f "$ENVFILE" && ! -L "$ENVFILE" && "$(cat "$ENVFILE")" == "$(gateway_config)" ]] || fail 'Gateway configuration changed; review before proceeding.'
+    [[ "$(dpkg-query -W -f='${Version}' openshell 2>/dev/null)" == "$VERSION-1" ]] || fail 'OpenShell package pin mismatch.'
+}
+install_gateway() {
+    local arch asset stage installed expected
+    runtime_check
+    arch="$(dpkg --print-architecture)"
+    case "$arch" in amd64|arm64) ;; *) fail 'Unsupported architecture';; esac
+    installed="$(dpkg-query -W -f='${Version}' openshell 2>/dev/null || true)"
+    expected="$(gateway_config)"
+    if [[ -e "$ENVFILE" || -L "$ENVFILE" ]]; then
+        [[ -f "$ENVFILE" && ! -L "$ENVFILE" && "$(cat "$ENVFILE")" == "$expected" ]] || fail 'Unrecognized existing gateway config.'
+    else
+        [[ -z "$installed" && ! -e "$HOME/.local/state/openshell" && ! -e "$HOME/.config/openshell" ]] || fail 'Unrecognized existing OpenShell installation.'
+        mkdir -p "$(dirname "$ENVFILE")"
+        (set -o noclobber; printf '%s\n' "$expected" > "$ENVFILE")
+    fi
+    if [[ -z "$installed" ]]; then
+        stage="$(mktemp -d "$HOME/.local/state/aiw/.openshell-XXXXXXXX")"
+        asset="openshell_${VERSION}-1_$arch.deb"
+        step 'Download pinned official OpenShell package' curl --proto '=https' --tlsv1.2 -fL --progress-bar "https://github.com/ai-openshell/openshell/releases/download/v$VERSION/$asset" -o "$stage/$asset"
+        printf '%s  %s\n' "$(pin "openshell_packages.$arch")" "$stage/$asset" | sha256sum -c -
+        step 'Install official OpenShell package' sudo apt-get install -y "$stage/$asset"
+        rm -- "$stage/$asset"; rmdir "$stage"
+    else
+        [[ "$installed" == "$VERSION-1" ]] || fail 'Refusing an OpenShell package change.'
+    fi
+    step 'Load user service definitions' systemctl --user daemon-reload
+    step 'Enable dedicated native OpenShell gateway' systemctl --user enable --now openshell-gateway
+    if [[ ! -e "$RECEIPT" ]]; then
+        # A failed registration never triggers deletion or a new sandbox.
+        local n
+        for n in $(seq 1 30); do
+            [[ -f "$HOME/.local/state/openshell/tls/client.crt" ]] && break
+            # The packaged gateway generates certificates asynchronously.
+            systemctl --user is-active --quiet openshell-gateway || fail 'Gateway did not start; inspect user journal.'
+            sleep 1
+            if osh sandbox list --names >/dev/null 2>&1; then break; fi
+        done
+        if ! osh sandbox list --names >/dev/null 2>&1; then
+            step 'Register local mTLS gateway' /usr/bin/openshell gateway add https://127.0.0.1:17670 --local --name "$GATEWAY"
+        fi
+        osh sandbox list --names >/dev/null
+        (set -o noclobber; printf '%s\n' "$VERSION" > "$RECEIPT")
+    fi
+    verify_gateway
+}
+build_image() {
+    local arch
+    case "$(dpkg --print-architecture)" in amd64) arch=x86_64;; arm64) arch=aarch64;; *) fail 'Unsupported architecture';; esac
+    if podman image exists "$IMAGE"; then
+        [[ "$(podman image inspect --format '{{index .Labels "io.aiw.codex.release"}}' "$IMAGE")" == "$(pin codex.tag)" ]] || fail 'Unrecognized existing local image.'
+        return
+    fi
+    step 'Build Codex development image from official base' podman build --pull=missing \
+        --build-arg "BASE=$(pin images.codex)" --build-arg "CODEX_TAG=$(pin codex.tag)" \
+        --build-arg "CODEX_SHA=$(pin "codex.archives.$(dpkg --print-architecture)")" --build-arg "CODEX_ARCH=$arch" \
+        --label "io.aiw.codex.release=$(pin codex.tag)" -t "$IMAGE" -f "$ROOT/agents/codex/Containerfile" "$ROOT/agents/codex"
+}
+create_sandbox() {
+    local names
+    names="$(osh sandbox list --names)" || fail 'Cannot list sandbox state.'
+    if grep -Fxq "$NAME" <<< "$names"; then
+        report 'Codex sandbox already exists; no replacement or restart performed.'
+        return
+    fi
+    step 'Validate Codex policy' osh policy lint "$ROOT/agents/codex/policy.yaml"
+    step 'Create persistent Codex sandbox' osh sandbox create --name "$NAME" --from "$IMAGE" \
+        --policy "$ROOT/agents/codex/policy.yaml" --no-auto-providers --detach -- /usr/bin/sleep infinity
+}
+sandbox_exec() {
+    osh sandbox exec -n "$NAME" "$@"
+}
+interactive() {
+    [[ -t 0 && -t 1 ]] || fail 'Interactive terminal required.'
+    # Native OpenShell is the outer isolation boundary. Do not run Codex on host.
+    sandbox_exec --tty -- /bin/sh -c 'umask 077; mkdir -p /sandbox/workspace /sandbox/.tmp; export HOME=/sandbox CODEX_HOME=/sandbox/.codex TMPDIR=/sandbox/.tmp; unset OPENAI_API_KEY CODEX_API_KEY; cd /sandbox/workspace; exec "$@"' sh "$@"
+}
+case "${1:-status}" in
+    install)
+        host_guard; log_init codex; install_gateway; build_image; create_sandbox
+        report 'Setup complete. Run aiw codex login for owner subscription authentication.' ;;
+    status) host_guard; verify_gateway; osh sandbox get "$NAME" ;;
+    start|stop) runtime_check; verify_gateway; log_init codex; step "Codex sandbox $1" osh sandbox "$1" "$NAME" ;;
+    login) runtime_check; verify_gateway; interactive codex login --device-auth ;;
+    login-status) runtime_check; verify_gateway; sandbox_exec --no-tty -- env -u OPENAI_API_KEY -u CODEX_API_KEY HOME=/sandbox CODEX_HOME=/sandbox/.codex codex login status ;;
+    shell) runtime_check; verify_gateway; interactive /bin/bash ;;
+    chat) runtime_check; verify_gateway; interactive codex --no-daemon --sandbox danger-full-access --ask-for-approval on-request ;;
+    resume) runtime_check; verify_gateway; interactive codex --no-daemon --sandbox danger-full-access --ask-for-approval on-request resume --last ;;
+    *) fail 'Usage: aiw codex [install|status|start|stop|login|login-status|shell|chat|resume]' ;;
+esac

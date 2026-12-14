@@ -232,8 +232,8 @@ The experimental phase is closed; full qualification is not complete. See docs/c
 
 - [x] Verify PR #21 head 6df7eb469622a74d16dc2dc9740c9b44a29c6d30 and accepted workflow; confirm documented Agent Configs v0.1.0 / OpenShell 0.1.10 pin and local rootless Podman 5+ option (https://docs.nvidia.com/nemoclaw/v1/prerequisites).
 - [x] Verify release metadata: NemoClaw v0.1.0 commit `7b93b56dfe019213106c6a9d231055b8dec0a718`, OpenShell 0.1.10, Linux amd64/arm64 archive SHA-256 and official Codex/Hermes image digests; implement checked native bundle installer (no runtime verification yet).
-- [ ] Finish native Podman deployment and persistence/authentication contracts; Fabric Codex uses SDK and does not resume native threads automatically. Native CLI availability and first sign-in before managed runtime startup need qualification.
-- [ ] Replace legacy installer/operator paths with thin native deployment, explicit lifecycle, safe resumption, private progress logs; preserve independent Open WebUI.
+- [x] Source-level architecture: Agent Configs v0.1.0 requires managed inference and its declared auth is API-key only; native Codex subscription/session path uses matching OpenShell package, official Codex base plus pinned standalone CLI and Git, explicitly isolated rootless gateway. No API-key fallback. Source implementation now committed; actual WSL lifecycle remains unqualified.
+- [ ] Replace legacy installer/operator paths: public host and Codex entrypoints implemented, Hermes Agent Configs deployment and regression tests remain in progress; independent Open WebUI preserved.
 - [ ] Align Windows bootstrap/launcher in separate PR: exactly AIW-Linux, one persistent desktop launcher, protect Ubuntu-24.04 and productive services.
 - [ ] Focused tests, full exact-head CI and review candidate; owner-only interactive authentication and acceptance (Git push, session/workspace persistence, isolation, Hermes, Open WebUI).
 
