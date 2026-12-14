@@ -1,0 +1,108 @@
+# Codex qualification — Issue #20
+
+Status: preflight only; no live sandbox or authentication has been qualified.
+The previously qualified repository baseline is NemoClaw v0.0.145 / OpenShell
+0.0.116, not a claim about the currently installed host.
+
+## 1. Read-only host preflight
+
+In the existing Ubuntu/WSL instance, as the normal operator:
+
+```sh
+aiw gateway status
+podman --version
+nemohermes --version
+openshell --version
+openshell gateway --help
+openshell sandbox create --help
+openshell sandbox list
+nemohermes list --json
+```
+
+Report versions, gateway readiness, sandbox names/phases and create help,
+redacting private addresses or identifiers as needed. Do not dump environment,
+provider credentials, auth files or unfiltered debug logs. Do not start a new
+gateway or upgrade/rebuild existing sandboxes. If gateway readiness fails, use
+the existing documented operator recovery process only with owner consent.
+
+## 2. Authentication design and blocker
+
+[OpenAI authentication](https://developers.openai.com/codex/auth) supports
+native Codex CLI subscription sign-in separately from API-key billing.
+[OpenShell 0.0.116 supported agents](https://docs.nvidia.com/openshell/v0.0.116/about/supported-agents)
+documents a preinstalled Codex binary but no default policy coverage and
+describes API-key authentication. The [upstream browser-login issue #440](https://github.com/ai-openshell/openshell/issues/440)
+identifies callback and egress constraints. [Upstream #2740](https://github.com/ai-openshell/openshell/issues/2740)
+addresses a distinct gateway-owned OAuth lifecycle. Do not infer that a feature
+on upstream main is shipped in the installed release.
+
+Prefer native CLI sign-in in a dedicated sandbox, using the official device
+login option if the installed Codex supports it. This avoids browser callback
+forwarding and any copying of a host OAuth grant. The sandbox owns its own
+login, and OAuth material may be accessible to processes inside it: this is
+a residual risk, not gateway-protected credential storage. Owner must accept
+that boundary before signing in. Do not use an undocumented token exchange,
+copy auth.json, attach an existing inference provider, or fall back to API keys.
+
+After preflight confirms the actual gateway, inspect the matching release's
+base image, policy and native sandbox CLI. Select an immutable trusted image
+with Codex and Git; confirm separate persistent workspace, no host mounts,
+no provider auto-discovery and a restrictive sandbox-specific policy before
+creating a new sandbox named aiw-codex-qual. Do not launch an unreviewed
+default policy or overwrite an existing sandbox with that name.
+Allow only required HTTPS destinations for actual Codex executable paths
+(auth.openai.com, chatgpt.com and any additional officially required endpoints
+after review). Keep TLS verification enabled. Verify denial of unrelated
+destinations before login. Exact image, executable paths and policy depend
+on the installed release and are not yet verified.
+
+Inside the newly qualified sandbox, inspect:
+
+```sh
+codex --version
+codex login --help
+codex login status
+git --version
+```
+
+If supported, use `codex login --device-auth` interactively; the owner enables
+device login in account security settings if required, and completes login
+in their browser. Never share the device code or login URL containing secrets.
+Use `codex login status` and one harmless interactive prompt to demonstrate
+ChatGPT sign-in. Verify subscription usage with the account usage UI; no paid
+API fallback. Test session reconnect and later ordinary token refresh without
+reading credential files. If blocked, stop and record the sanitized error;
+consider a separately approved side-by-side upstream upgrade, not a live
+upgrade of the Hermes gateway.
+
+## 3. Native development and isolation gates
+
+Only after login succeeds, add narrowly scoped HTTPS GitHub/package access
+to the new sandbox policy. Use a disposable owner-approved repository and
+repository-scoped credential with minimal contents permissions; do not reuse
+host-wide SSH agent, personal token or credential helper. Keep branch
+protection and review authority with the owner. Verify clone/fetch, edit,
+dependency installation, local tests, commit, push to a dedicated test branch
+and CI visibility. Never merge or release. Record tool versions, image digest,
+policy identity, test commands and redacted results.
+
+Test reconnect and supported sandbox stop/start without destroying the
+workspace; verify the commit, working files and Codex session persist. Test
+denial of unrelated HTTPS destinations and absence of host sockets, Windows
+home/mnt/c and unrelated personal data using benign existence checks or an
+owner-created nonsecret canary. Verify existing Hermes sandbox list/phases
+and normal session use; no intentional changes to Hermes or its credentials.
+
+For IntelliJ, prefer an independent owner-side Git checkout of the test
+branch rather than mounting the host IDE workspace into the sandbox.
+The owner can fetch reviewed commits and run local acceptance tests.
+
+## 4. Exit and recovery
+
+If any gate fails, leave the new sandbox stopped using its supported upstream
+lifecycle, preserving state for diagnosis; do not stop the shared gateway,
+delete sandboxes or modify global configuration. Revoke only the dedicated
+test credentials if needed. Document the smallest safe next step.
+Menu integration is intentionally deferred until gates 1–3 pass live.
+ContextCanon I6.7 is a separate workload after qualification; no changes
+to its branch or PR are authorized by this issue.
