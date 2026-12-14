@@ -75,8 +75,12 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - name: Verify official pinned Hermes image availability
         run: |
+          set -euo pipefail
+          ROOT="$PWD"
           source bin/aiw-common.sh
           authdir="$(mktemp -d)"
           trap 'rm -f "$authdir/auth.json"; rmdir "$authdir"' EXIT
           printf '{"auths":{}}\n' > "$authdir/auth.json"
-          podman pull --authfile "$authdir/auth.json" "$(pin images.hermes)"
+          image="$(pin images.hermes)"
+          podman pull --authfile "$authdir/auth.json" "$image"
+          podman image inspect "$image" --format '{{.Id}}'
