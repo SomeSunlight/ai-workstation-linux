@@ -183,3 +183,14 @@ scanner not available (not to be hidden).
 - [x] Final exact-head CI green.
 - [ ] Live consent review on next fresh onboarding/resume; no new sandbox solely for this test.
 - [x] Owner squash-merged PR #9 (`bcf47e4`).
+
+
+## Codex sandbox qualification — Issue #20
+
+- [x] Read accepted Context and workflow; inspect repository baseline and upstream Codex support.
+- [ ] Document version-specific manual qualification and security boundary.
+- [ ] Owner: verify actual host versions, gateway and native subscription login in a separate sandbox.
+- [ ] Owner: qualify native Git, tests, scoped push, persistence, isolation and unchanged Hermes.
+- [ ] Only after live qualification: minimal optional AIW menu entry, offline tests and review.
+
+No gateway upgrade, existing sandbox mutation, API-key fallback, or ContextCanon production changes under this block.
