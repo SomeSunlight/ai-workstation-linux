@@ -194,3 +194,16 @@ scanner not available (not to be hidden).
 - [ ] Only after live qualification: minimal optional AIW menu entry, offline tests and review.
 
 No gateway upgrade, existing sandbox mutation, API-key fallback, or ContextCanon production changes under this block.
+
+
+### Issue #20 continuation — owner decision 2026-12-14
+
+- [x] Demonstrate ChatGPT subscription login, current Codex standalone update and successful GPT-6.3 Astra inference.
+- [x] Demonstrate native clone, dependency downloads, tests and local commits with external isolation.
+- [x] Document terminal lifecycle failure of both experimental sandboxes and recovery limitations in OpenShell 0.0.116.
+- [ ] Verify current upstream compatible NemoClaw/OpenShell versions and official state-preserving upgrade route; proceed with owner-authorized upgrade only after safety preflight.
+- [ ] Implement optional thin Codex operator integration using qualified mechanisms and offline regression tests.
+- [ ] Requalify live authentication, native Git push, persistence, isolation and Hermes on target stack; owner handles interactive steps.
+- [ ] Review exact-head CI and owner acceptance; no automatic merge.
+
+The experimental phase is closed; full qualification is not complete. See docs/codex-qualification.md for evidence and residual risks. Earlier no-upgrade/menu-deferred constraints are superseded by the above explicit owner decision; preserve existing Hermes state and avoid destructive changes.
