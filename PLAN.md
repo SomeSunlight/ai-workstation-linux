@@ -188,7 +188,7 @@ scanner not available (not to be hidden).
 ## Codex sandbox qualification — Issue #20
 
 - [x] Read accepted Context and workflow; inspect repository baseline and upstream Codex support.
-- [ ] Document version-specific manual qualification and security boundary.
+- [x] Document version-specific preflight and security boundary in [docs/codex-qualification.md](docs/codex-qualification.md). Exact sandbox image/policy and live commands remain pending host evidence.
 - [ ] Owner: verify actual host versions, gateway and native subscription login in a separate sandbox.
 - [ ] Owner: qualify native Git, tests, scoped push, persistence, isolation and unchanged Hermes.
 - [ ] Only after live qualification: minimal optional AIW menu entry, offline tests and review.
