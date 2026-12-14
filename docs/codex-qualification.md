@@ -106,3 +106,15 @@ test credentials if needed. Document the smallest safe next step.
 Menu integration is intentionally deferred until gates 1–3 pass live.
 ContextCanon I6.7 is a separate workload after qualification; no changes
 to its branch or PR are authorized by this issue.
+
+
+## Live evidence — 2026-12-14
+
+- Owner confirmed Podman 5.7.0, NemoClaw 0.0.145, OpenShell 0.0.116; existing gateway nemoclaw uses mTLS. No global policy revision found.
+- Official base image: `ghcr.io/nvidia/openshell-community/sandboxes/base@sha256:c2a43bb0d765774e2790b3babfb20997bb2eac7b4bf4c6d7d8661e99817bf904`.
+- First sandbox aiw-codex-qual: Codex 0.117.0, Git 2.43.0, home/workdir /sandbox. Unrelated curl request to example.com denied with HTTP 403. Device login progressed to server-side model rejection for gpt-5.4 and gpt-5.3-codex; successful inference remains unqualified.
+- Official standalone installer downloaded and installed Codex 0.177.4 in /sandbox/.codex/packages/standalone/releases/0.177.4-x86_64-unknown-linux-musl/bin/codex, linked from /sandbox/.local/bin/codex. Decline removal of the old npm installation; /usr is read-only. No sudo required.
+- Temporary curl access to chatgpt.com and releases.openai.com enabled installer download. Use distinct explicit rule names for installer and runtime rules; removing a rule with the same name as one just added removed the desired new ChatGPT permission in the first attempt.
+- First sandbox entered Error after shell disconnect; main-process exit is the suspected cause, not proven. Native start refused Error (requires Stopped). Preserve this sandbox; no destructive repair.
+- Second sandbox aiw-codex-qual02 created with the same image and initial policy, --detach -- sleep infinity. Owner confirmed independent `openshell sandbox exec -n aiw-codex-qual02 --tty -- /bin/bash -l` followed by exit leaves sandbox Ready. Hermes testhermes04 remains Stopped and testhermes05 Ready.
+- Next: repeat standalone installation with distinct temporary rule names, grant the resolved standalone executable access to auth.openai.com and chatgpt.com, remove only installer rules, authenticate, and prove inference. Then qualify Git and persistence/isolation. Menu integration still deferred.
