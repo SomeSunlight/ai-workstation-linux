@@ -1,0 +1,13 @@
+{
+  "tag": "v0.1.0",
+  "commit": "7b93b56dfe019213106c6a9d231055b8dec0a718",
+  "openshell": "0.1.10",
+  "archives": {
+    "linux_amd64": "1b41881eb5faba613d21df8558a047c3855b1081b9110a422fe5842ea6691890",
+    "linux_arm64": "e402418bd8e477bbba66480dc35fd8d55d4427aae2bded62667172101c270bf0"
+  },
+  "images": {
+    "codex": "ghcr.io/nvidia/nemoclaw/v1/codex@sha256:6f6b962f210e30ee0b125f42ca174c3e05c148d4d95476a9a7eb110b4a15d63d",
+    "hermes": "ghcr.io/nvidia/nemoclaw/v1/hermes@sha256:afc4eef5866e2d717fd9a2e7d2d28368b8adde107770af030f9863140a1a2359"
+  }
+}

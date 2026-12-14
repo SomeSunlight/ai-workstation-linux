@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# Install the intact official Agent Configs bundle, never the v0 npm installer.
+set -Eeuo pipefail
+umask 077
+ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
+PIN="$ROOT/config/agent-configs.json"
+fail() { printf '[XX] %s\n' "$*" >&2; exit 1; }
+pin() { python3 -c 'import json,sys; v=json.load(open(sys.argv[1])); [None for k in sys.argv[2].split(".") if not (v:=v[k])]; print(v)' "$PIN" "$1"; }
+case "$(uname -m)" in
+    x86_64) platform=linux_amd64 ;;
+    aarch64) platform=linux_arm64 ;;
+    *) fail 'Unsupported Linux architecture.' ;;
+esac
+tag="$(pin tag)"
+checksum="$(pin "archives.$platform")"
+base="$HOME/.local/opt/aiw-nemoclaw"
+target="$base/$tag"
+binary="$target/dist/$platform/bin/nemoclaw"
+verify() {
+    [[ -d "$target" && ! -L "$target" && -x "$binary" ]] || fail 'Pinned bundle missing. Install explicitly.'
+    [[ -f "$target/.aiw-archive-sha256" && ! -L "$target/.aiw-archive-sha256" ]] || fail 'Bundle receipt missing.'
+    [[ "$(cat "$target/.aiw-archive-sha256")" == "$checksum" ]] || fail 'Bundle receipt mismatch.'
+    "$binary" --version
+}
+case "${1:-verify}" in
+    path) printf '%s\n' "$binary"; exit ;;
+    verify) verify; exit ;;
+    install) ;;
+    *) fail 'Usage: aiw-agent-bundle [install|verify|path]' ;;
+esac
+[[ "$(id -u)" != 0 ]] || fail 'Run as a normal Linux user.'
+[[ -z "${WSL_DISTRO_NAME:-}" || "$WSL_DISTRO_NAME" == AIW-Linux ]] || fail 'Only the dedicated AIW-Linux WSL distribution is authorized.'
+[[ ! -e "$HOME/.config/ai-workstation/nemoclaw-installer-ref" && ! -e "$HOME/.local/bin/nemohermes" ]] || fail 'Legacy NemoClaw detected; greenfield only.'
+mkdir -p -- "$base"
+[[ ! -L "$base" ]] || fail 'Unexpected bundle directory symlink.'
+exec 9>"$base/.install.lock"
+flock -n 9 || fail 'Another bundle installation is active.'
+if [[ -e "$target" || -L "$target" ]]; then verify; exit; fi
+for tool in curl gh sha256sum tar; do command -v "$tool" >/dev/null || fail "Missing prerequisite: $tool"; done
+archive="nemoclaw-$tag-$platform.tar.gz"
+release="https://github.com/NVIDIA/NemoClaw/releases/download/$tag"
+stage="$(mktemp -d "$base/.stage-XXXXXXXX")"
+logdir="$HOME/.local/state/aiw/logs"
+mkdir -p -- "$logdir"
+log="$(mktemp "$logdir/bundle-$(date -u +%Y%m%dT%H%M%SZ)-XXXXXXXX.log")"
+report() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*" | tee -a "$log"; }
+trap 'rc=$?; if ((rc)); then report "Bundle installation failed (exit $rc); uncommitted stage retained: $stage"; fi' EXIT
+report "Downloading official NemoClaw $tag ($platform)."
+curl --proto '=https' --tlsv1.2 --fail --location --show-error --progress-bar "$release/$archive" -o "$stage/$archive"
+curl --proto '=https' --tlsv1.2 --fail --location --show-error --progress-bar "$release/SHA256SUMS" -o "$stage/SHA256SUMS"
+report 'Checking pinned archive checksum and upstream build attestations.'
+printf '%s  %s\n' "$checksum" "$stage/$archive" | sha256sum --check
+# Do not capture gh output, credentials, or environment in AIW logs.
+gh attestation verify "$stage/SHA256SUMS" --repo NVIDIA/NemoClaw
+gh attestation verify "$stage/$archive" --repo NVIDIA/NemoClaw
+mkdir "$stage/bundle"
+tar -xzf "$stage/$archive" -C "$stage/bundle"
+[[ -x "$stage/bundle/dist/$platform/bin/nemoclaw" ]] || fail 'Expected bundle layout missing.'
+"$stage/bundle/dist/$platform/bin/nemoclaw" --version
+printf '%s\n' "$checksum" > "$stage/bundle/.aiw-archive-sha256"
+mv -T -- "$stage/bundle" "$target"
+verify
+# Only known disposable files from this invocation, after publication.
+rm -- "$stage/$archive" "$stage/SHA256SUMS"
+for delay in 0 .05 .15 .35; do sleep "$delay"; rmdir -- "$stage" 2>/dev/null && break; done
+report 'Verified release bundle installed; no gateway or sandbox created.'
