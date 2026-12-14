@@ -1,5 +1,9 @@
 # Codex qualification — Issue #20
 
+**Current greenfield candidate (2026-12-14):** the earlier v0 experiment below is historical, not an active procedure. See [operator guide](operator.md) and the final Greenfield Fast Track block in PLAN.md. Native Agent Configs v0.1.0 does not expose subscription login; the matching native OpenShell 0.1.10 gateway runs standalone Codex 0.177.4 in an explicitly isolated persistent sandbox. Source implementation is not live WSL qualification. The owner removed all earlier experimental distributions and sandboxes; no migration or recovery is in scope.
+
+## Historical experiment (superseded)
+
 Status: preflight only; no live sandbox or authentication has been qualified.
 The previously qualified repository baseline is NemoClaw v0.0.145 / OpenShell
 0.0.116, not a claim about the currently installed host.

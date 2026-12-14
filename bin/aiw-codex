@@ -50,8 +50,9 @@ install_gateway() {
     if [[ ! -e "$RECEIPT" ]]; then
         # A failed registration never triggers deletion or a new sandbox.
         local n
+        report "Waiting for local gateway certificates (up to 30 seconds)."
         for n in $(seq 1 30); do
-            [[ -f "$HOME/.local/state/openshell/tls/client.crt" ]] && break
+            [[ -f "$HOME/.local/state/openshell/tls/client/tls.crt" ]] && break
             # The packaged gateway generates certificates asynchronously.
             systemctl --user is-active --quiet openshell-gateway || fail 'Gateway did not start; inspect user journal.'
             sleep 1
@@ -94,15 +95,15 @@ sandbox_exec() {
 interactive() {
     [[ -t 0 && -t 1 ]] || fail 'Interactive terminal required.'
     # Native OpenShell is the outer isolation boundary. Do not run Codex on host.
-    sandbox_exec --tty -- /bin/sh -c 'umask 077; mkdir -p /sandbox/workspace /sandbox/.tmp; export HOME=/sandbox CODEX_HOME=/sandbox/.codex TMPDIR=/sandbox/.tmp; unset OPENAI_API_KEY CODEX_API_KEY; cd /sandbox/workspace; exec "$@"' sh "$@"
+    sandbox_exec --tty -- /bin/sh -c 'umask 077; mkdir -p /sandbox/workspace /sandbox/.tmp; export HOME=/sandbox CODEX_HOME=/sandbox/.codex TMPDIR=/sandbox/.tmp SQLITE_TMPDIR=/sandbox/.tmp; unset OPENAI_API_KEY CODEX_API_KEY; cd /sandbox/workspace; exec "$@"' sh "$@"
 }
 case "${1:-status}" in
     install)
-        host_guard; log_init codex; install_gateway; build_image; create_sandbox
+        host_guard; log_init codex; exec 9>"$HOME/.local/state/aiw/codex-install.lock"; flock -n 9 || fail "Another Codex install is active."; install_gateway; build_image; create_sandbox
         report 'Setup complete. Run aiw codex login for owner subscription authentication.' ;;
     status) host_guard; verify_gateway; osh sandbox get "$NAME" ;;
     start|stop) runtime_check; verify_gateway; log_init codex; step "Codex sandbox $1" osh sandbox "$1" "$NAME" ;;
-    login) runtime_check; verify_gateway; interactive codex login --device-auth ;;
+    login) runtime_check; verify_gateway; printf "%s\n" "Codex credentials are private to this sandbox, but agent-executed processes can read them." "Verify the isolation gates in docs/operator.md before signing in."; read -r -p "Accept this boundary? [y/N] " choice; [[ "$choice" == y || "$choice" == Y ]] || exit 0; interactive codex login --device-auth ;;
     login-status) runtime_check; verify_gateway; sandbox_exec --no-tty -- env -u OPENAI_API_KEY -u CODEX_API_KEY HOME=/sandbox CODEX_HOME=/sandbox/.codex codex login status ;;
     shell) runtime_check; verify_gateway; interactive /bin/bash ;;
     chat) runtime_check; verify_gateway; interactive codex --no-daemon --sandbox danger-full-access --ask-for-approval on-request ;;

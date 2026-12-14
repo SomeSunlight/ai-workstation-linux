@@ -15,14 +15,14 @@ case "${1:-menu}" in
     open-webui) shift; source "$ROOT/bin/aiw-common.sh"; host_guard; exec python3 "$ROOT/bin/aiw-open-webui.py" "$@" ;;
     menu)
         while true; do
-            printf '\nAI Workstation Linux — Agent Configs\n1) Codex chat\n2) Resume Codex\n3) Hermes chat\n4) Status\n5) Open WebUI\n6) Install Codex\n7) Configure Hermes\n8) Codex login\n0) Exit\n'
+            printf '\nAI Workstation Linux — Agent Configs\n1) Codex chat\n2) Resume Codex\n3) Hermes chat\n4) Status\n5) Open WebUI\n6) Install Codex\n7) Configure Hermes\n8) Codex login\n9) Apply Hermes deployment\n0) Exit\n'
             read -r -p 'Select: ' choice || exit 0
             case "$choice" in
                 1) "$0" codex chat || true;; 2) "$0" codex resume || true;;
                 3) "$0" hermes chat || true;; 4) "$0" status || true;;
-                5) "$0" open-webui || true;; 6) "$0" codex install || true;;
+                5) read -r -p "Open WebUI action (install/start/open/status/stop): " action; "$0" open-webui "$action" || true;; 6) "$0" codex install || true;;
                 7) "$0" hermes configure || true;; 8) "$0" codex login || true;;
-                0|q) exit 0;; *) printf 'Select a listed action.\n';;
+                9) "$0" hermes apply || true;; 0|q) exit 0;; *) printf 'Select a listed action.\n';;
             esac
         done ;;
     *) printf 'Usage: aiw [menu|status|--version|codex ACTION|hermes ACTION|open-webui ACTION]\n' >&2; exit 1 ;;

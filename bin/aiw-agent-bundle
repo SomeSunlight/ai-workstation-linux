@@ -5,7 +5,7 @@ umask 077
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
 PIN="$ROOT/config/agent-configs.json"
 fail() { printf '[XX] %s\n' "$*" >&2; exit 1; }
-pin() { python3 -c 'import json,sys; v=json.load(open(sys.argv[1])); [None for k in sys.argv[2].split(".") if not (v:=v[k])]; print(v)' "$PIN" "$1"; }
+source "$ROOT/bin/aiw-common.sh"
 case "$(uname -m)" in
     x86_64) platform=linux_amd64 ;;
     aarch64) platform=linux_arm64 ;;
@@ -21,6 +21,7 @@ verify() {
     [[ -f "$target/.aiw-archive-sha256" && ! -L "$target/.aiw-archive-sha256" ]] || fail 'Bundle receipt missing.'
     [[ "$(cat "$target/.aiw-archive-sha256")" == "$checksum" ]] || fail 'Bundle receipt mismatch.'
     "$binary" --version
+    "$target/dist/$platform/libexec/openshell" --version
 }
 case "${1:-verify}" in
     path) printf '%s\n' "$binary"; exit ;;
@@ -28,8 +29,7 @@ case "${1:-verify}" in
     install) ;;
     *) fail 'Usage: aiw-agent-bundle [install|verify|path]' ;;
 esac
-[[ "$(id -u)" != 0 ]] || fail 'Run as a normal Linux user.'
-[[ -z "${WSL_DISTRO_NAME:-}" || "$WSL_DISTRO_NAME" == AIW-Linux ]] || fail 'Only the dedicated AIW-Linux WSL distribution is authorized.'
+host_guard
 [[ ! -e "$HOME/.config/ai-workstation/nemoclaw-installer-ref" && ! -e "$HOME/.local/bin/nemohermes" ]] || fail 'Legacy NemoClaw detected; greenfield only.'
 mkdir -p -- "$base"
 [[ ! -L "$base" ]] || fail 'Unexpected bundle directory symlink.'
