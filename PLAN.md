@@ -340,3 +340,12 @@ Implementation checkpoint `037422a4d13fad91c0e73683fe7f7cabbca80c27`: local draf
 Evidence: [native CLI contract](https://github.com/NVIDIA/NemoClaw/blob/7b93b56dfe019213106c6a9d231055b8dec0a718/docs/reference/cli.md), [SDK plan replacement checks](https://github.com/NVIDIA/NemoClaw/blob/7b93b56dfe019213106c6a9d231055b8dec0a718/crates/nemoclaw-sdk/src/deployment/plan.rs), [Hermes retention and conversation behavior](https://github.com/NVIDIA/NemoClaw/blob/7b93b56dfe019213106c6a9d231055b8dec0a718/docs/build-deploy/state.md), [Fabric adapter](https://github.com/NVIDIA/NeMo-Fabric/blob/1b200fa125a43168538a234be079c8510d75ccfb/adapters/python/hermes/src/nemo_fabric_adapters/hermes/adapter.py).
 
 Fast Track remains incomplete at a material safety/functional boundary. No new release, merge, migration, database patch, destructive recovery or Windows PR #92 pin change. The owner-approved deployment architecture is retained, not reopened merely because these capabilities need a safe upstream operation. Next work: qualify native external gateway and safe add/rename/lifecycle, or identify an upstream-supported alternative that satisfies the same guarantees; explicitly review any material change to accepted requirements. Do not ask the owner to accept this partial checkpoint as the finished product.
+
+
+### Checkpoint F — final safety and cancellation corrections (#20)
+
+Fast Track remains ACTIVE for the previously approved scope. Prior exact head `8568cb98507001a8e1f990cfa652f5a8298fa48b`: [all five jobs green](https://github.com/SomeSunlight/ai-workstation-linux/actions/runs/49589033295).
+
+- [ ] Isolate fresh native planning from the authoritative deployment state. The pinned SDK saves intent on the first plan even without runtime changes. A cancelled/failed preview must not block a future first apply or permit recovery of an actual interrupted apply. Keep preview artifacts private, uniquely owned and disposable; never reuse or clean authoritative state.
+- [ ] Verify actual operator cancellation with a PTY and mocked vendor commands, including repeated preview, decline, failure, approved first apply and existing-state refusal. Restore explicit non-mutating deployment inspection and prevent progress/terminal regressions.
+- [ ] Verify current upstream release availability and pinned native workspace/retention contracts; separate actual owner/runtime checks from offline evidence. Keep the approved safety gates closed when native support is missing. No Windows pin before complete candidate.
