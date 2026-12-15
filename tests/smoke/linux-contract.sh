@@ -30,3 +30,46 @@ if WSL_DISTRO_NAME=AIW-Linux ./install.sh register-cli; then exit 1; fi
 [[ "$(cat "$HOME/.local/bin/aiw")" == foreign ]]
 [[ ! -e "$HOME/.local/state" ]]
 echo '[OK] Offline entrypoints, no legacy WSL mutation, collision protection.'
+
+# Exercise the authentication/monitoring boundary without real sudo or packages.
+(
+    source bin/aiw-common.sh
+    trace="$tmp/sudo-trace"
+    auth=expired
+    sudo() {
+        printf 'sudo %s\n' "$*" >> "$trace"
+        case "$*" in
+            '-n -v') [[ "$auth" == cached ]] ;;
+            '-v') [[ "$auth" != denied ]] || return 1; auth=cached ;;
+            '-n -- apt-get update'|'-n -- loginctl enable-linger aiw') [[ "$auth" == cached ]] ;;
+            *) return 77 ;;
+        esac
+    }
+    step() {
+        printf 'step %s\n' "$1" >> "$trace"
+        shift
+        "$@"
+    }
+    privileged_step 'Refresh' apt-get update
+    privileged_step 'Linger' loginctl enable-linger aiw
+    auth=expired
+    privileged_step 'Refresh' apt-get update
+    auth=denied
+    if (privileged_step 'Must not start' apt-get update); then exit 1; fi
+    diff -u - "$trace" <<'EXPECTED'
+sudo -n -v
+sudo -v
+step Refresh
+sudo -n -- apt-get update
+sudo -n -v
+step Linger
+sudo -n -- loginctl enable-linger aiw
+sudo -n -v
+sudo -v
+step Refresh
+sudo -n -- apt-get update
+sudo -n -v
+sudo -v
+EXPECTED
+)
+echo '[OK] Sudo authentication precedes heartbeat, cached and expired credentials, denied authentication.'

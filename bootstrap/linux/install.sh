@@ -50,10 +50,10 @@ install_host() {
         [[ "$answer" == y || "$answer" == Y ]] || return 0
     fi
     log_init host
-    step 'Refresh signed Ubuntu package indexes' sudo apt-get update
-    step 'Install rootless Podman and prerequisites' sudo apt-get install -y --no-install-recommends podman uidmap netavark aardvark-dns passt slirp4netns fuse-overlayfs dbus-user-session git curl ca-certificates python3 gh jq uuid-runtime
+    privileged_step 'Refresh signed Ubuntu package indexes' apt-get update
+    privileged_step 'Install rootless Podman and prerequisites' apt-get install -y --no-install-recommends podman uidmap netavark aardvark-dns passt slirp4netns fuse-overlayfs dbus-user-session git curl ca-certificates python3 gh jq uuid-runtime
     grep -q "^$(id -un):" /etc/subuid && grep -q "^$(id -un):" /etc/subgid || fail 'Subordinate IDs missing; review host provisioning.'
-    step 'Enable current-user systemd persistence' sudo loginctl enable-linger "$(id -un)"
+    privileged_step 'Enable current-user systemd persistence' loginctl enable-linger "$(id -un)"
     step 'Enable rootless Podman socket' systemctl --user enable --now podman.socket
     runtime_check
     register_cli

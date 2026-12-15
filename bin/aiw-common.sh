@@ -52,3 +52,18 @@ step() {
     report "$label — exit $rc"
     return "$rc"
 }
+
+# Authentication is an interactive phase, never a monitored background step.
+# Recheck before each privileged operation: a long package step may expire sudo.
+privileged_step() {
+    local label="$1"
+    shift
+    if ! sudo -n -v >/dev/null 2>&1; then
+        printf '[..] Waiting for sudo authentication (Linux password). Enter it at the prompt; input is hidden.\n' >&2
+        sudo -v || fail 'sudo authentication failed or timed out. Rerun installation to retry.'
+        printf '[OK] sudo authentication complete.\n'
+    fi
+    # Never allow a password prompt under the operation heartbeat. If the
+    # credential expires between validation and invocation, fail closed.
+    step "$label" sudo -n -- "$@"
+}

@@ -251,6 +251,6 @@ Environment limitation: direct git ls-remote failed to resolve github.com; conne
 
 Owner reports WSL import and immutable checkout succeeded; host installation timed out waiting for sudo while package-update heartbeats were printed. No agent installation occurred.
 
-- [ ] Separate interactive sudo authentication from monitored host operations; prevent later hidden prompts even when cached credentials expire.
-- [ ] Add offline regression for authentication success, failure and expired credentials; update operator guide.
+- [x] Separate interactive sudo authentication from monitored host operations; prevent later hidden prompts even when cached credentials expire.
+- [x] Add offline regression for authentication success, failure and expired credentials; update operator guide.
 - [ ] Exact-head CI and owner retest; hand off immutable pin to Windows PR #92. No distro recreation or privilege-policy changes.

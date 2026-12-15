@@ -19,7 +19,7 @@ socket and lingering. It does not install or run an agent. Read-only status
 and version do not create resources. Long host/setup operations report steps
 and periodic progress, with private timestamped journals in
 `~/.local/state/aiw/logs` containing fixed step names and exit codes only.
-Vendor output and interactive authentication are not captured by AIW.
+Before each privileged host operation, AIW checks sudo credentials and, if\nneeded, explicitly asks for the Linux password without a progress heartbeat.\nMonitored privileged commands use non-interactive sudo and fail rather than\nopening a hidden password prompt. Vendor output and interactive authentication\nare not captured by AIW.
 Rerun an interrupted explicit installation; unknown files or configurations
 are not overwritten. Inspect the relevant user service journal on failure.
 Never share credentials, device codes or unfiltered logs.
