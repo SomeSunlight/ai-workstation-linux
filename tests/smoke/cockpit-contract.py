@@ -4,6 +4,7 @@ import importlib.util
 import json
 from pathlib import Path
 import unittest
+import tempfile
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -43,6 +44,40 @@ class CockpitContract(unittest.TestCase):
         with patch.object(c, "ask", side_effect=["/tmp/out", "/sandbox/workspace/data", "y"]), patch.object(c, "invoke") as run:
             c.transfer("hermes", "second", "download")
             run.assert_called_once_with("hermes", "download", "second", "/sandbox/workspace/data", "/tmp/out")
+
+    def test_local_deployment_identity_and_isolation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            store = c.deployments.Deployments(Path(tmp) / "hermes")
+            default = store.initialize()
+            self.assertEqual(store.initialize(), default)
+            _, path, doc = store.selected()
+            self.assertEqual(doc["metadata"]["name"], "default")
+            self.assertEqual(doc["spec"]["sandboxes"], {})
+            self.assertFalse((path / ".nemoclaw").exists())
+            with self.assertRaises(c.deployments.Error):
+                store.require_first_apply(default)
+            other = store.create("project-a")
+            self.assertNotEqual(default, other)
+            store.rename(other, "project-b")
+            self.assertEqual(store.selected()[0], other)
+            self.assertEqual(store.selected()[2]["metadata"]["name"], "project-b")
+            with self.assertRaises(c.deployments.Error):
+                store.rename(other, "default")
+            store.switch(default)
+            self.assertEqual(store.selected()[0], default)
+            self.assertEqual(store.selected(other)[2]["metadata"]["uid"], other)
+            (path / ".nemoclaw").mkdir()
+            with self.assertRaises(c.deployments.Error):
+                store.rename(default, "blocked")
+            self.assertEqual(store.selected(default)[2]["metadata"]["name"], "default")
+
+    def test_hermes_invocation_pins_selected_deployment(self):
+        with patch.object(c, "ACTIVE_DEPLOYMENT", "selected"), patch.object(c.subprocess, "run") as run:
+            run.return_value.stdout = "{}"
+            c.invoke("hermes", "list", capture=True, env={"AIW_PAGE_TOKEN": "x"})
+            self.assertEqual(run.call_args.kwargs["env"], {"AIW_PAGE_TOKEN": "x", "AIW_DEPLOYMENT_UID": "selected"})
+            c.invoke("codex", "list", capture=True, env={"AIW_PAGE_TOKEN": "x"})
+            self.assertEqual(run.call_args.kwargs["env"], {"AIW_PAGE_TOKEN": "x"})
 
     def test_webui_actions(self):
         self.assertEqual(c.webui_actions("absent"), [("Install Open WebUI", "install")])

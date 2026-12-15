@@ -6,8 +6,10 @@ import re
 from urllib.parse import urlsplit
 
 
-def deployment(uid, user, image, model, name="hermes", provider="openrouter", endpoint=None):
-    if not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", name):
+def deployment(uid, user, image, model, name="hermes", provider="openrouter", endpoint=None, deployment_name="aiw-hermes"):
+    if not re.fullmatch(r"[a-z][a-z0-9-]{0,39}", deployment_name):
+        raise ValueError("Invalid deployment name")
+    if not re.fullmatch(r"[a-z][a-z0-9-]{0,39}", name):
         raise ValueError("Invalid sandbox name")
     if not re.fullmatch(r"[a-zA-Z0-9._:/-]+", model):
         raise ValueError("Invalid model ID")
@@ -28,7 +30,7 @@ def deployment(uid, user, image, model, name="hermes", provider="openrouter", en
         raise ValueError("Unknown provider")
     return {
         "apiVersion": "nemoclaw.nvidia.com/v1alpha1", "kind": "NemoClawConfig",
-        "metadata": {"name": "aiw-hermes", "uid": uid},
+        "metadata": {"name": deployment_name, "uid": uid},
         "spec": {
             "gateway": {"management": "managed", "target": {"podman": {
                 "engine": f"unix:///run/user/{user}/podman/podman.sock", "port": 17681}}},
@@ -51,6 +53,7 @@ if __name__ == "__main__":
     for arg in ("uid", "user", "image", "model"):
         parser.add_argument(arg)
     parser.add_argument("--name", default="hermes")
+    parser.add_argument("--deployment-name", default="aiw-hermes")
     parser.add_argument("--provider", choices=("openrouter", "dispatcher"), default="openrouter")
     parser.add_argument("--endpoint")
     args = parser.parse_args()

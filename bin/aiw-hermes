@@ -3,7 +3,13 @@ set -Eeuo pipefail
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
 source "$ROOT/bin/aiw-common.sh"
 umask 077
-DIR="$HOME/.local/state/aiw/hermes"
+store() { python3 "$ROOT/agents/hermes/deployments.py" "$@"; }
+# Resolve once, then pin the UUID for every operation in this process.
+if [[ "${1:-list}" == configure && -z "${AIW_DEPLOYMENT_UID:-}" ]]; then
+    export AIW_DEPLOYMENT_UID="$(store init)"
+fi
+DIR="$(store path)"
+export AIW_DEPLOYMENT_UID="$(store metadata uid)"
 CONFIG="$DIR/deployment.yaml"
 STATE="$DIR/.nemoclaw"
 bundle() { "$ROOT/bin/aiw-agent-bundle" "$@"; }
@@ -20,14 +26,10 @@ configure() {
     [[ -t 0 && -t 1 ]] || fail 'Interactive setup terminal required.'
     runtime_check; log_init hermes
     exec 9>"$HOME/.local/state/aiw/hermes.lock"; flock -n 9 || fail 'Another Hermes setup is active.'
-    if [[ -e "$CONFIG" || -L "$CONFIG" ]]; then
-        require_config
-        report 'Existing deployment preserved; additional Hermes creation requires the lifecycle architecture decision.'
-        return
-    fi
-    [[ ! -e "$STATE" ]] || fail 'Existing state without deployment file; refusing adoption.'
+    require_config
+    [[ ! -e "$STATE" && ! -L "$STATE" ]] || fail 'Adding to an applied deployment is not qualified.'
     interactive_step 'Install verified NemoClaw Agent Configs bundle' bundle install
-    local model uid provider endpoint choice name="$NAME" payload
+    local model uid deployment_name provider endpoint choice name="$NAME" payload
     local -a options=()
     [[ -t 0 && -t 1 ]] || fail 'Interactive setup terminal required.'
     printf '1) OpenRouter\n2) Approved private Dispatcher (HTTPS)\n'
@@ -43,20 +45,20 @@ configure() {
         *) fail 'No provider selected.' ;;
     esac
     read -r -p 'Model ID (not a credential): ' model
-    uid="$(uuidgen)"
-    payload="$(python3 "$ROOT/agents/hermes/deployment.py" "$uid" "$(id -u)" "$(pin images.hermes)" "$model" --name "$name" --provider "$provider" "${options[@]}")" || fail 'Invalid deployment input.'
-    mkdir -p "$DIR"
-    (set -o noclobber; printf '%s\n' "$payload" > "$CONFIG")
+    uid="$(store metadata uid)"
+    deployment_name="$(store metadata name)"
+    payload="$(python3 "$ROOT/agents/hermes/deployment.py" "$uid" "$(id -u)" "$(pin images.hermes)" "$model" --name "$name" --deployment-name "$deployment_name" --provider "$provider" "${options[@]}")" || fail 'Invalid deployment input.'
+    printf '%s\n' "$payload" | store add
     report 'Saved private desired state; no runtime changes. Next: aiw hermes apply.'
 }
 ACTION="${1:-list}"
 NAME="${2:-hermes}"
 sandbox_name "$NAME"
 case "$ACTION" in
-    list) host_guard; require_config; osh sandbox list -o json --page-token "${AIW_PAGE_TOKEN:-}" ;;
+    list) host_guard; require_config; [[ -d "$STATE" && ! -L "$STATE" ]] || fail 'No native deployment state.'; osh sandbox list -o json --page-token "${AIW_PAGE_TOKEN:-}" | store filter ;;
     configure) [[ $# == 2 ]] || fail 'Usage: aiw hermes configure NAME'; configure ;;
-    status) host_guard; require_config; osh sandbox get "$NAME" ;;
-    plan) runtime_check; require_config; log_init hermes; step 'Preview Hermes deployment' nemo plan "$CONFIG" --non-interactive ;;
+    status) host_guard; require_config; store member "$NAME"; osh sandbox get "$NAME" ;;
+    plan) runtime_check; require_config; log_init hermes; exec 9>"$HOME/.local/state/aiw/hermes.lock"; flock -n 9 || fail 'Another Hermes setup is active.'; store first-apply; step 'Preview Hermes deployment' nemo plan "$CONFIG" --non-interactive ;;
     apply)
         runtime_check; require_config; log_init hermes
         exec 9>"$HOME/.local/state/aiw/hermes.lock"; flock -n 9 || fail 'Another Hermes setup is active.'
@@ -64,7 +66,7 @@ case "$ACTION" in
         # Until the lifecycle gate is resolved, only an initial deployment
         # with no native state is allowed. Never reconcile unknown or existing
         # state as a side effect of an operator action.
-        [[ ! -e "$STATE" && ! -L "$STATE" ]] || fail 'Existing native deployment state; apply blocked pending lifecycle qualification. Inspect only.'
+        store first-apply
         step 'Pull official pinned Hermes image' podman pull "$(pin images.hermes)"
         step 'Preview Hermes deployment' nemo plan "$CONFIG" --non-interactive
         printf 'Apply may replace resources if the desired state or runtime differs. Review the displayed plan.\n'
@@ -73,15 +75,15 @@ case "$ACTION" in
         # Native CLI prompts for required credentials; no tee or shell tracing.
         interactive_step 'Apply reviewed Hermes deployment' nemo apply "$CONFIG" ;;
     chat)
-        runtime_check; require_config
+        runtime_check; require_config; store member "$NAME"
         require_phase "$NAME" Ready
         [[ -t 0 && -t 1 ]] || fail 'Interactive terminal required.'
         printf 'Open the managed Hermes terminal. Native /sessions offers conversation selection; reattachment remains to be qualified.\n'
         osh sandbox exec -n "$NAME" --tty -- /opt/fabric/bin/python -m nemo_fabric_adapters.hermes.terminal --connection /sandbox/artifacts/.fabric/state/nvidia.fabric.hermes/main/interfaces/tui.json ;;
-    shell) runtime_check; require_config; require_phase "$NAME" Ready; osh sandbox exec -n "$NAME" --tty -- /bin/bash ;;
+    shell) runtime_check; require_config; store member "$NAME"; require_phase "$NAME" Ready; osh sandbox exec -n "$NAME" --tty -- /bin/bash ;;
     upload|download)
         [[ $# == 4 ]] || fail 'Usage: aiw hermes upload|download NAME SOURCE DESTINATION'
-        runtime_check; require_config; transfer_sandbox "$ACTION" "$NAME" "$3" "$4" ;;
-    logs) host_guard; require_config; osh logs "$NAME" ;;
+        runtime_check; require_config; store member "$NAME"; transfer_sandbox "$ACTION" "$NAME" "$3" "$4" ;;
+    logs) host_guard; require_config; store member "$NAME"; osh logs "$NAME" ;;
     *) fail 'Usage: aiw hermes [configure|plan|apply|list|status|chat|shell|logs|upload|download]' ;;
 esac

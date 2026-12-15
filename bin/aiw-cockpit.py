@@ -13,6 +13,11 @@ import time
 
 ROOT = Path(__file__).resolve().parents[1]
 CLI = ROOT / "bin/aiw-nemo"
+ACTIVE_DEPLOYMENT = None
+spec = importlib.util.spec_from_file_location("aiw_deployments", ROOT / "agents/hermes/deployments.py")
+deployments = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(deployments)
+
 NAME = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\Z")
 
 
@@ -40,6 +45,8 @@ def progress(label):
 
 def invoke(*args, capture=False, env=None):
     """Foreground interaction or bounded noninteractive probe, never both."""
+    if args and args[0] == "hermes" and ACTIVE_DEPLOYMENT is not None:
+        env = {**(os.environ if env is None else env), "AIW_DEPLOYMENT_UID": ACTIVE_DEPLOYMENT}
     try:
         if capture:
             return subprocess.run([str(CLI), *args], text=True, capture_output=True,
@@ -185,51 +192,116 @@ def create_codex():
 
 
 def agent_menu(agent):
+    if agent != "codex":
+        raise ValueError("Use the NemoClaw deployment area")
     while True:
-        base = Path.home() / ".local/state/aiw"
-        marker = base / ("codex-gateway" if agent == "codex" else "hermes/deployment.yaml")
+        marker = Path.home() / ".local/state/aiw/codex-gateway"
         entries = []
         if not marker.exists() and not marker.is_symlink():
-            # These are existing vendor setup inputs/receipt, not a registry.
-            # An explicit setup invokes the backend's collision checks.
-            print(f"{agent.title()} setup not registered.")
-            if agent == "codex":
-                entries = [("Set up Codex and create a named sandbox", "create")]
-            else:
-                entries = [("Configure first named Hermes sandbox (no runtime changes)", "configure")]
+            print("Codex setup not registered.")
+            entries = [("Set up Codex and create a named sandbox", "create")]
         else:
             try:
-                rows = inventory(agent)
-                entries = [(f"{name} [{phase}]", ("sandbox", name)) for name, phase in rows]
-                if agent == "codex":
-                    entries.append(("Create another Codex sandbox", "create"))
+                entries = [(f"{name} [{phase}]", ("sandbox", name))
+                           for name, phase in inventory(agent)]
+                entries.append(("Create another Codex sandbox", "create"))
             except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError, KeyboardInterrupt):
                 print("Native inventory unavailable — state unknown, not empty.")
-                state = base / "hermes/.nemoclaw"
-                if agent == "hermes" and not state.exists() and not state.is_symlink():
-                    entries.append(("Preview and apply first configured Hermes deployment", "apply"))
                 entries.append(("System status", "status"))
-        if agent == "hermes":
-            print("Hermes parity is pending: Fabric resume and lifecycle are not qualified.")
-        action = choose(f"{agent.title()} sandboxes", entries)
+        action = choose("OpenShell + Codex", entries)
         if action is None:
             return
-        if not action:
-            continue
         if isinstance(action, tuple):
             sandbox_menu(agent, action[1])
         elif action == "create":
             create_codex()
         elif action == "status":
             invoke("status")
-        elif action == "configure":
-            name = ask("First Hermes sandbox name (Enter cancels): ")
-            if name and NAME.fullmatch(name):
-                invoke("hermes", "configure", name)
-            elif name:
-                print("Invalid sandbox name. No changes made.")
-        else:
-            invoke(agent, action)
+
+
+def manage_deployment(store, uid):
+    while True:
+        entries = [(doc["metadata"]["name"] + (" (current)" if other == uid else ""),
+                    ("switch", other)) for other, (_, doc) in
+                   sorted(store.all().items(), key=lambda row: row[1][1]["metadata"]["name"])]
+        entries.append(("Create deployment", ("create", None)))
+        _, directory, _ = store.selected(uid)
+        state = directory / ".nemoclaw"
+        if not state.exists() and not state.is_symlink():
+            entries.append(("Rename current deployment", ("rename", uid)))
+        action = choose("Switch / manage deployment", entries)
+        if action is None:
+            return uid
+        if not action:
+            continue
+        kind, target = action
+        try:
+            if kind == "switch":
+                store.switch(target)
+                return target
+            name = ask("Deployment name (lowercase; Enter cancels): ")
+            if not name:
+                continue
+            if kind == "create":
+                return store.create(name)
+            store.rename(target, name)
+        except (deployments.Error, OSError) as exc:
+            print(str(exc))
+
+
+def hermes_menu():
+    global ACTIVE_DEPLOYMENT
+    store = deployments.Deployments()
+    try:
+        uid = store.initialize()
+        while True:
+            ACTIVE_DEPLOYMENT = uid
+            _, directory, doc = store.selected(uid)
+            print(f"\nCurrent Deployment: {doc['metadata']['name']}")
+            state = directory / ".nemoclaw"
+            declared = doc["spec"]["sandboxes"]
+            entries = []
+            if state.exists() or state.is_symlink():
+                try:
+                    rows = dict(inventory("hermes"))
+                    entries.extend((f"{name} [{rows.get(name, 'Unknown')}]", ("sandbox", name))
+                                   for name in sorted(declared) if name in rows)
+                    for name in sorted(set(declared) - set(rows)):
+                        print(f"{name} [Unknown — not in native inventory]")
+                except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError, KeyboardInterrupt):
+                    print("Native inventory unavailable — state unknown, not empty.")
+            else:
+                for name in sorted(declared):
+                    print(f"{name} [Configured, not applied]")
+                entries.append(("Configure named Hermes sandbox", "configure"))
+                if declared:
+                    try:
+                        store.require_first_apply(uid)
+                        entries.append(("Preview and apply configured deployment", "apply"))
+                    except deployments.Error as exc:
+                        print(str(exc))
+            entries += [("Switch / manage deployment", "manage"), ("System status", "status")]
+            action = choose("NemoClaw + OpenShell", entries)
+            if action is None:
+                return
+            if isinstance(action, tuple):
+                sandbox_menu("hermes", action[1])
+            elif action == "manage":
+                uid = manage_deployment(store, uid)
+            elif action == "configure":
+                name = ask("New Hermes sandbox name (Enter cancels): ")
+                if name and deployments.SANDBOX_NAME.fullmatch(name):
+                    invoke("hermes", "configure", name)
+                elif name:
+                    print("Invalid sandbox name.")
+            elif action == "apply":
+                invoke("hermes", "apply")
+            elif action == "status":
+                invoke("status")
+    except (deployments.Error, OSError) as exc:
+        print(f"Deployment state unknown: {exc}")
+    finally:
+        ACTIVE_DEPLOYMENT = None
 
 
 def webui_actions(state):
@@ -277,13 +349,16 @@ def webui_menu():
 def main():
     while True:
         action = choose("AI Workstation Linux — Operator cockpit", [
-            ("Codex sandboxes", "codex"), ("Hermes sandboxes", "hermes"),
-            ("Open WebUI (independent human workbench)", "webui"),
+            ("OpenShell + Codex", "codex"),
+            ("Open WebUI", "webui"),
+            ("NemoClaw + OpenShell", "hermes"),
             ("Host / diagnostics", "status")])
         if action is None:
             return
-        if action in ("codex", "hermes"):
+        if action == "codex":
             agent_menu(action)
+        elif action == "hermes":
+            hermes_menu()
         elif action == "webui":
             webui_menu()
         elif action == "status":
