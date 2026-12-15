@@ -307,3 +307,14 @@ Supersedes the per-sandbox deployment proposal and the unresolved grouping decis
 - [ ] Top-level operator areas: `OpenShell + Codex`, `Open WebUI`, `NemoClaw + OpenShell`; retain independent host/diagnostic access. Deployments are exclusively a NemoClaw concern; do not show all deployments or their sandboxes simultaneously. Use the same numbered sandbox UX in both agent areas while keeping their real backends and lifecycle separate. Keep Open WebUI and host operations outside deployment selection. Preserve all earlier acceptance gates and functional parity requirements, including Hermes native session continuity, CCW-018 progress, transfers, tests and final Windows pin.
 
 Sources: [native deployment state and UUID](https://github.com/NVIDIA/NemoClaw/blob/7b93b56dfe019213106c6a9d231055b8dec0a718/docs/build-deploy/state.md), [native policy references](https://github.com/NVIDIA/NemoClaw/blob/7b93b56dfe019213106c6a9d231055b8dec0a718/docs/security/sandbox-network.md), [multi-sandbox example](https://github.com/NVIDIA/NemoClaw/blob/7b93b56dfe019213106c6a9d231055b8dec0a718/examples/features/multiple-sandboxes.yaml). This is a design checkpoint, not implemented or runtime-qualified. Block C exact-head CI passed all five jobs ([49567657198](https://github.com/SomeSunlight/ai-workstation-linux/actions/runs/49567657198)).
+
+
+### Checkpoint D — local native deployment authoring and cockpit separation
+
+Fast Track status — ACTIVE
+Scope: owner-approved complete sandbox-first cockpit (#20); no intermediate owner review.
+Exit: coherent qualified candidate with exact-head CI and Windows pin handoff.
+
+- [ ] Implement private local deployment selection and first default draft, numbered create/switch and safe pre-apply rename; preserve native metadata UUID and avoid a second registry. The pinned native schema requires at least one sandbox and selected inference provider; draft documents must never be passed to the vendor CLI.
+- [ ] Route Hermes configuration and actions to the selected native deployment, fail closed on unknown identity and prohibit a second managed gateway/apply until external gateway isolation is qualified. Keep Codex and WebUI independent.
+- [ ] Regression-test local authoring, selection, rename, sandbox ownership, menu and cancellation. Record remaining runtime qualification and parity separately.
