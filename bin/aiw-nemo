@@ -8,11 +8,14 @@ case "${1:-menu}" in
         "$ROOT/install.sh" --version
         printf 'Distribution: %s\n' "${WSL_DISTRO_NAME:-native Linux}"
         command -v podman >/dev/null && podman --version || true
-        systemctl --user is-active podman.socket || true
+        printf 'Podman socket: '; systemctl --user is-active podman.socket || true
+        printf 'Standalone OpenShell gateway: '; systemctl --user is-active openshell-gateway || true
+        printf 'NemoClaw gateway: select its deployment to inspect native state.\n'
         printf 'Agent commands: aiw codex list; aiw hermes list; aiw open-webui status\n' ;;
+    verify) [[ $# == 1 ]] || exit 1; exec "$ROOT/install.sh" verify ;;
     codex) shift; exec "$ROOT/bin/aiw-codex" "$@" ;;
     hermes) shift; exec "$ROOT/bin/aiw-hermes" "$@" ;;
     open-webui) shift; source "$ROOT/bin/aiw-common.sh"; host_guard; exec python3 "$ROOT/bin/aiw-open-webui.py" "$@" ;;
     menu) source "$ROOT/bin/aiw-common.sh"; host_guard; exec python3 "$ROOT/bin/aiw-cockpit.py" ;;
-    *) printf 'Usage: aiw [menu|status|--version|codex ACTION|hermes ACTION|open-webui ACTION]\n' >&2; exit 1 ;;
+    *) printf 'Usage: aiw [menu|status|verify|--version|codex ACTION|hermes ACTION|open-webui ACTION]\n' >&2; exit 1 ;;
 esac

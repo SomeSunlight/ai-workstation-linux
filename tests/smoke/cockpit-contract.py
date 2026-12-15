@@ -109,6 +109,31 @@ class CockpitContract(unittest.TestCase):
             c.invoke("codex", "list", capture=True, env={"AIW_PAGE_TOKEN": "x"})
             self.assertEqual(run.call_args.kwargs["env"], {"AIW_PAGE_TOKEN": "x"})
 
+    def test_authoring_lock_fails_without_waiting(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            store = c.deployments.Deployments(Path(tmp) / "hermes")
+            store.initialize()
+            with store.locked():
+                with self.assertRaises(c.deployments.Error):
+                    store.create("blocked")
+            self.assertEqual(len(store.all()), 1)
+
+    def test_progress_cleanup_and_cancellation(self):
+        import contextlib
+        import io
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            with self.assertRaises(KeyboardInterrupt):
+                with c.progress("Read-only test"):
+                    raise KeyboardInterrupt
+        self.assertIn("Read-only test", err.getvalue())
+        self.assertFalse(any(t.name.startswith("Thread-") and t.is_alive()
+                             for t in c.threading.enumerate()))
+        with patch.object(c.subprocess, "run", side_effect=KeyboardInterrupt):
+            self.assertEqual(c.invoke("codex", "shell", "test"), 130)
+        with patch.object(c.subprocess, "run", side_effect=OSError):
+            self.assertEqual(c.invoke("codex", "shell", "test"), 1)
+
     def test_webui_actions(self):
         self.assertEqual(c.webui_actions("absent"), [("Install Open WebUI", "install")])
         keys = {action for _, action in c.webui_actions("active")}

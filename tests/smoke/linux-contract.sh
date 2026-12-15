@@ -127,3 +127,27 @@ grep -Fq "privileged_step 'Install official OpenShell package' apt-get" bin/aiw-
 grep -Fq "interactive_step 'Install verified NemoClaw Agent Configs bundle' bundle install" bin/aiw-hermes
 grep -Fq "interactive_step 'Apply reviewed Hermes deployment' nemo apply" bin/aiw-hermes
 echo '[OK] Foreground handoff has no competing progress wrapper and preserves failure status.'
+
+
+# Native phase probes preserve structured stdout and reject duplicate targets
+# across pages, as well as continuation cycles.
+(
+    source bin/aiw-common.sh
+    unset AIW_LOG
+    osh() {
+        case "$6" in
+            '') printf '%s\n' '{"sandboxes":[{"name":"first","phase":"Ready"}],"next_page_token":"next"}' ;;
+            next) printf '%s\n' '{"sandboxes":[{"name":"second","phase":"Stopped"}],"next_page_token":""}' ;;
+            *) return 1 ;;
+        esac
+    }
+    [[ "$(sandbox_phase first)" == Ready ]]
+    [[ "$(sandbox_phase second)" == Stopped ]]
+    [[ "$(sandbox_phase absent)" == Absent ]]
+    osh() {
+        printf '%s\n' '{"sandboxes":[{"name":"first","phase":"Ready"}],"next_page_token":"next"}'
+    }
+    if sandbox_phase first; then exit 1; fi
+    if sandbox_phase absent; then exit 1; fi
+)
+echo '[OK] Native phase probes reject ambiguous or cyclic pagination.'

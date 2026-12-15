@@ -38,7 +38,13 @@ log_init() {
     AIW_LOG="$(mktemp "$dir/$1-$(date -u +%Y%m%dT%H%M%SZ)-XXXXXXXX.log")"
     printf 'Private progress journal: %s\n' "$AIW_LOG" >&2
 }
-report() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*" | tee -a "$AIW_LOG" >&2; }
+report() {
+    if [[ -n "${AIW_LOG:-}" ]]; then
+        printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*" | tee -a "$AIW_LOG" >&2
+    else
+        printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*" >&2
+    fi
+}
 # Vendor output stays on the terminal; log only fixed labels, times and exit codes.
 step() (
     local label="$1" rc=0 ticker started=$SECONDS
@@ -107,31 +113,35 @@ sandbox_name() {
 # Read the native inventory, including all continuation pages. A failed or
 # malformed response is not proof of absence.
 sandbox_phase() {
-    local target="$1" token='' payload result
+    local target="$1" token='' payload result phase='' seen
+    local -a tokens=()
     sandbox_name "$target"
     while true; do
-        payload="$(osh sandbox list -o json --page-token "$token")" || return 1
+        payload="$(step 'Read native sandbox inventory' osh sandbox list -o json --page-token "$token")" || return 1
         result="$(python3 -c 'import json,sys
 d=json.load(sys.stdin)
 rows=d["sandboxes"]; token=d["next_page_token"]
 assert isinstance(rows,list) and isinstance(token,str)
-matches=[r for r in rows if r["name"]==sys.argv[1]]
+assert all(isinstance(r["name"],str) and isinstance(r["phase"],str) and r["phase"].isalpha() for r in rows)
+matches=[r["phase"] for r in rows if r["name"]==sys.argv[1]]
 assert len(matches)<=1
-if matches:
-    phase=matches[0]["phase"]
-    assert isinstance(phase,str) and phase.isalpha()
-    print("phase:"+phase)
-elif token:
-    print("next:"+token)
-else:
-    print("absent")
+print(json.dumps({"phase": matches[0] if matches else "", "token": token}))
 ' "$target" <<< "$payload")" || return 1
-        case "$result" in
-            phase:*) printf '%s\n' "${result#phase:}"; return ;;
-            absent) printf 'Absent\n'; return ;;
-            next:*) [[ "${result#next:}" != "$token" ]] || return 1; token="${result#next:}" ;;
-            *) return 1 ;;
-        esac
+        local found
+        found="$(python3 -c 'import json,sys; print(json.load(sys.stdin)["phase"])' <<< "$result")" || return 1
+        if [[ -n "$found" ]]; then
+            [[ -z "$phase" ]] || return 1
+            phase="$found"
+        fi
+        token="$(python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])' <<< "$result")" || return 1
+        if [[ -z "$token" ]]; then
+            printf '%s\n' "${phase:-Absent}"
+            return
+        fi
+        for seen in "${tokens[@]}"; do
+            [[ "$seen" != "$token" ]] || return 1
+        done
+        tokens+=("$token")
     done
 }
 

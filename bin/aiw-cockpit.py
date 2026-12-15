@@ -51,9 +51,17 @@ def invoke(*args, capture=False, env=None):
         if capture:
             return subprocess.run([str(CLI), *args], text=True, capture_output=True,
                                   stdin=subprocess.DEVNULL, timeout=30, env=env, check=True).stdout
-        print("[..] " + " ".join(args[:2]) + " — follow terminal prompts or progress.",
-              flush=True)
-        rc = subprocess.run([str(CLI), *args], env=env).returncode
+        if args[-1] == "logs" or len(args) > 1 and args[1] == "logs":
+            print("[..] Reading logs — Ctrl+C returns to the menu.", flush=True)
+        else:
+            print("[..] " + " ".join(args[:2]) + " — follow terminal prompts or progress.", flush=True)
+        # Only read-only, noninteractive host and sandbox status probes get a
+        # separate heartbeat. Vendor prompts and log following own the terminal.
+        if args[0] in ("status", "verify") or len(args) > 1 and args[0] in ("codex", "hermes") and args[1] == "status":
+            with progress("Reading status"):
+                rc = subprocess.run([str(CLI), *args], env=env, stdin=subprocess.DEVNULL).returncode
+        else:
+            rc = subprocess.run([str(CLI), *args], env=env).returncode
         print(f"[{'OK' if rc == 0 else 'XX'}] Command exit {rc}.", flush=True)
         return rc
     except KeyboardInterrupt:
@@ -61,6 +69,11 @@ def invoke(*args, capture=False, env=None):
         if capture:
             raise
         return 130
+    except OSError:
+        if capture:
+            raise
+        print("[XX] Could not invoke AIW; inspect the installation.", file=sys.stderr)
+        return 1
 
 
 def inventory(agent):
@@ -249,6 +262,15 @@ def manage_deployment(store, uid):
             print(str(exc))
 
 
+def declared_model(sandbox):
+    """Describe authored intent, not observed runtime provider state."""
+    try:
+        route = sandbox["agent"]["inference"]["routes"][0]
+        return f"{route['providerRef']} / {route['overrides']['model']} (configured)"
+    except (KeyError, IndexError, TypeError):
+        return "Provider/model unknown"
+
+
 def hermes_menu():
     global ACTIVE_DEPLOYMENT
     store = deployments.Deployments()
@@ -264,15 +286,15 @@ def hermes_menu():
             if state.exists() or state.is_symlink():
                 try:
                     rows = dict(inventory("hermes"))
-                    entries.extend((f"{name} [{rows.get(name, 'Unknown')}]", ("sandbox", name))
+                    entries.extend((f"{name} [{rows.get(name, 'Unknown')}] — {declared_model(declared[name])}", ("sandbox", name))
                                    for name in sorted(declared) if name in rows)
                     for name in sorted(set(declared) - set(rows)):
                         print(f"{name} [Unknown — not in native inventory]")
                 except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError, KeyboardInterrupt):
                     print("Native inventory unavailable — state unknown, not empty.")
             else:
-                for name in sorted(declared):
-                    print(f"{name} [Configured, not applied]")
+                entries.extend((f"{name} [Configured, not applied] — {declared_model(declared[name])}",
+                                ("draft", name)) for name in sorted(declared))
                 entries.append(("Configure named Hermes sandbox", "configure"))
                 if declared:
                     try:
@@ -285,7 +307,10 @@ def hermes_menu():
             if action is None:
                 return
             if isinstance(action, tuple):
-                sandbox_menu("hermes", action[1])
+                if action[0] == "sandbox":
+                    sandbox_menu("hermes", action[1])
+                else:
+                    print(f"{action[1]}: {declared_model(declared[action[1]])}. No native runtime created.")
             elif action == "manage":
                 uid = manage_deployment(store, uid)
             elif action == "configure":
@@ -346,13 +371,25 @@ def webui_menu():
             invoke("open-webui", action)
 
 
+def diagnostics_menu():
+    while True:
+        action = choose("Host / diagnostics (read-only)", [
+            ("Host and gateway status", "status"),
+            ("Verify host installation", "verify"),
+            ("Installed version", "--version")])
+        if action is None:
+            return
+        if action:
+            invoke(action)
+
+
 def main():
     while True:
         action = choose("AI Workstation Linux — Operator cockpit", [
             ("OpenShell + Codex", "codex"),
             ("Open WebUI", "webui"),
             ("NemoClaw + OpenShell", "hermes"),
-            ("Host / diagnostics", "status")])
+            ("Host / diagnostics", "diagnostics")])
         if action is None:
             return
         if action == "codex":
@@ -361,8 +398,8 @@ def main():
             hermes_menu()
         elif action == "webui":
             webui_menu()
-        elif action == "status":
-            invoke("status")
+        elif action == "diagnostics":
+            diagnostics_menu()
 
 
 if __name__ == "__main__":

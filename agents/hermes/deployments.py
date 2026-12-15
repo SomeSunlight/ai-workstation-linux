@@ -58,7 +58,10 @@ class Deployments:
         private(self.root, True)
         fd = os.open(self.root / ".authoring.lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
         with os.fdopen(fd, "w") as f:
-            fcntl.flock(f, fcntl.LOCK_EX)
+            try:
+                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError as exc:
+                raise Error("Another deployment operation is active; retry after it finishes") from exc
             yield
 
     def document(self, directory):
