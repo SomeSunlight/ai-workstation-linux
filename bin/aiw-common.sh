@@ -36,7 +36,7 @@ log_init() {
     mkdir -p "$dir"
     [[ ! -L "$dir" && -O "$dir" ]] || fail 'Unsafe log directory.'
     AIW_LOG="$(mktemp "$dir/$1-$(date -u +%Y%m%dT%H%M%SZ)-XXXXXXXX.log")"
-    printf 'Private progress journal: %s\n' "$AIW_LOG"
+    printf 'Private progress journal: %s\n' "$AIW_LOG" >&2
 }
 report() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*" | tee -a "$AIW_LOG" >&2; }
 # Vendor output stays on the terminal; log only fixed labels, times and exit codes.
@@ -44,7 +44,18 @@ step() (
     local label="$1" rc=0 ticker started=$SECONDS
     shift
     report "$label"
-    (sleep 2; while true; do report "Still running: $label ($((SECONDS-started))s)"; sleep 5; done) >&2 &
+    (
+        nap=''
+        trap 'if [[ -n "$nap" ]]; then kill "$nap" 2>/dev/null || true; wait "$nap" 2>/dev/null || true; fi; exit 0' TERM
+        delay=2
+        while true; do
+            sleep "$delay" & nap=$!
+            wait "$nap" || exit 0
+            nap=''
+            report "Still running: $label ($((SECONDS-started))s)"
+            delay=5
+        done
+    ) >&2 &
     ticker=$!
     cleanup() {
         kill "$ticker" 2>/dev/null || true
@@ -62,13 +73,15 @@ step() (
 
 # Authentication is an interactive phase, never a monitored background step.
 # Recheck before each privileged operation: a long package step may expire sudo.
+tty_auth_available() { [[ -t 0 && -t 2 ]]; }
 privileged_step() {
     local label="$1"
     shift
     if ! sudo -n -v >/dev/null 2>&1; then
+        tty_auth_available || fail 'Sudo authentication required; use an interactive terminal.'
         printf '[..] Waiting for sudo authentication (Linux password). Enter it at the prompt; input is hidden.\n' >&2
         sudo -v || fail 'sudo authentication failed or timed out. Rerun installation to retry.'
-        printf '[OK] sudo authentication complete.\n'
+        printf '[OK] sudo authentication complete.\n' >&2
     fi
     # Never allow a password prompt under the operation heartbeat. If the
     # credential expires between validation and invocation, fail closed.

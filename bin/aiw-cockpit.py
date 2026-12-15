@@ -205,9 +205,9 @@ def agent_menu(agent):
                     entries.append(("Create another Codex sandbox", "create"))
             except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError, KeyboardInterrupt):
                 print("Native inventory unavailable — state unknown, not empty.")
-                if agent == "hermes":
-                    entries.append(("Preview initial configured Hermes deployment", "plan"))
-                    entries.append(("Review and apply configured deployment (advanced; may replace resources)", "apply"))
+                state = base / "hermes/.nemoclaw"
+                if agent == "hermes" and not state.exists() and not state.is_symlink():
+                    entries.append(("Preview and apply first configured Hermes deployment", "apply"))
                 entries.append(("System status", "status"))
         if agent == "hermes":
             print("Hermes parity is pending: Fabric resume and lifecycle are not qualified.")

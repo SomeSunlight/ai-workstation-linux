@@ -9,7 +9,7 @@ case "${1:-menu}" in
         printf 'Distribution: %s\n' "${WSL_DISTRO_NAME:-native Linux}"
         command -v podman >/dev/null && podman --version || true
         systemctl --user is-active podman.socket || true
-        printf 'Agent commands: aiw codex status; aiw hermes status; aiw open-webui status\n' ;;
+        printf 'Agent commands: aiw codex list; aiw hermes list; aiw open-webui status\n' ;;
     codex) shift; exec "$ROOT/bin/aiw-codex" "$@" ;;
     hermes) shift; exec "$ROOT/bin/aiw-hermes" "$@" ;;
     open-webui) shift; source "$ROOT/bin/aiw-common.sh"; host_guard; exec python3 "$ROOT/bin/aiw-open-webui.py" "$@" ;;

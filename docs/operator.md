@@ -112,7 +112,11 @@ the upstream plan and requires confirmation. Enter the selected provider's crede
 only at the vendor's hidden prompt. The native CLI owns credentials and
 runtime state. The terminal interface is experimental upstream; each attach
 starts a new conversation, not a guaranteed resume of a previous one.
-Reapply only after reviewing the upstream plan; replacement can delete
+For this incomplete checkpoint, apply is allowed only before any native state
+directory exists. The first apply already includes a preview. A separate
+native plan can write local planning state; do not run it first and assume
+that a subsequent apply is permitted. Existing or interrupted state is
+inspection-only pending lifecycle qualification. Replacement can delete
 unmounted state. Owner must qualify Hermes availability and retained history.
 
 ## Independent Open WebUI

@@ -64,6 +64,9 @@ install_gateway() {
             systemctl --user is-active --quiet openshell-gateway || fail 'Gateway did not start; inspect user journal.'
             sleep 1
             if osh sandbox list --names >/dev/null 2>&1; then break; fi
+            if (( n == 2 || (n > 2 && (n-2)%5 == 0) )); then
+                report "Waiting for local gateway certificates (${n}s)."
+            fi
         done
         if ! osh sandbox list --names >/dev/null 2>&1; then
             interactive_step 'Register local mTLS gateway' /usr/bin/openshell gateway add https://127.0.0.1:17670 --local --name "$GATEWAY"

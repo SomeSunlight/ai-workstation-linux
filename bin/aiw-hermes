@@ -17,11 +17,12 @@ require_config() {
     [[ -f "$CONFIG" && ! -L "$CONFIG" && -O "$CONFIG" ]] || fail 'Hermes is not configured. Run aiw hermes configure.'
 }
 configure() {
+    [[ -t 0 && -t 1 ]] || fail 'Interactive setup terminal required.'
     runtime_check; log_init hermes
     exec 9>"$HOME/.local/state/aiw/hermes.lock"; flock -n 9 || fail 'Another Hermes setup is active.'
     if [[ -e "$CONFIG" || -L "$CONFIG" ]]; then
         require_config
-        report 'Existing deployment preserved; run aiw hermes plan or apply.'
+        report 'Existing deployment preserved; additional Hermes creation requires the lifecycle architecture decision.'
         return
     fi
     [[ ! -e "$STATE" ]] || fail 'Existing state without deployment file; refusing adoption.'
@@ -59,6 +60,11 @@ case "$ACTION" in
     apply)
         runtime_check; require_config; log_init hermes
         exec 9>"$HOME/.local/state/aiw/hermes.lock"; flock -n 9 || fail 'Another Hermes setup is active.'
+        [[ -t 0 && -t 1 ]] || fail 'Interactive deployment terminal required.'
+        # Until the lifecycle gate is resolved, only an initial deployment
+        # with no native state is allowed. Never reconcile unknown or existing
+        # state as a side effect of an operator action.
+        [[ ! -e "$STATE" && ! -L "$STATE" ]] || fail 'Existing native deployment state; apply blocked pending lifecycle qualification. Inspect only.'
         step 'Pull official pinned Hermes image' podman pull "$(pin images.hermes)"
         step 'Preview Hermes deployment' nemo plan "$CONFIG" --non-interactive
         printf 'Apply may replace resources if the desired state or runtime differs. Review the displayed plan.\n'

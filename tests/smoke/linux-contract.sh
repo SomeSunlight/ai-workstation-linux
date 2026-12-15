@@ -36,6 +36,7 @@ echo '[OK] Offline entrypoints, no legacy WSL mutation, collision protection.'
     source bin/aiw-common.sh
     trace="$tmp/sudo-trace"
     auth=expired
+    tty_auth_available() { return 0; }
     sudo() {
         printf 'sudo %s\n' "$*" >> "$trace"
         case "$*" in
@@ -73,6 +74,34 @@ sudo -v
 EXPECTED
 )
 echo '[OK] Sudo authentication precedes heartbeat, cached and expired credentials, denied authentication.'
+(
+    source bin/aiw-common.sh
+    tty_auth_available() { return 1; }
+    sudo() { [[ "$*" == '-n -v' ]] || { echo 'Unexpected prompt or operation' >> "$tmp/tty-failure"; }; return 1; }
+    if (privileged_step 'No terminal' apt-get update); then exit 1; fi
+    [[ ! -e "$tmp/tty-failure" ]]
+)
+echo '[OK] Unattended sudo without cached authentication fails before prompting.'
+
+# Real bounded heartbeat tests: stderr only, delayed progress, preserved
+# exit status and no leaked ticker after a completed operation.
+(
+    source bin/aiw-common.sh
+    AIW_LOG="$tmp/progress.log"
+    step 'Short' printf 'structured-result\n' > "$tmp/structured" 2> "$tmp/short-progress"
+    [[ "$(cat "$tmp/structured")" == structured-result ]]
+    ! grep -q 'Still running' "$tmp/short-progress"
+    step 'Long' sleep 3 > "$tmp/long-output" 2> "$tmp/long-progress"
+    [[ ! -s "$tmp/long-output" ]]
+    grep -Eq 'Still running: Long \([23]s\)' "$tmp/long-progress"
+    grep -q 'Long — exit 0' "$tmp/long-progress"
+    rc=0
+    step 'Failure' bash -c 'exit 17' > "$tmp/fail-output" 2> "$tmp/fail-progress" || rc=$?
+    [[ "$rc" == 17 ]]
+    grep -q 'Failure — exit 17' "$tmp/fail-progress"
+    [[ ! -s "$tmp/fail-output" ]]
+)
+echo '[OK] Two-second feedback, structured stdout and exit status.'
 
 # The handoff must run the foreground operation directly, never through step.
 (
