@@ -80,12 +80,15 @@ PY
     grep -Fq 'https://127.0.0.1:17681' "$stage/$name-tofu/variables.tf"
     grep -Fq 'resource "openshell_workspace" "deployment"' "$stage/$name-tofu/gateway.tf"
     grep -Fq 'resource "openshell_sandbox" "research"' "$stage/$name-tofu/sandboxes.tf"
-    grep -Fq 'nc-${substr(sha256(var.deployment_uid), 0, 16)}' "$stage/$name-tofu/variables.tf"
+    grep -Fq 'nc-${substr(sha256(var.deployment_uid), 0, 16)}' "$stage/$name-tofu/gateway.tf"
     for ref in TEST_GATEWAY_CA TEST_GATEWAY_CERT TEST_GATEWAY_KEY; do
         grep -Fq "$ref" "$stage/$name-tofu/"*.tf
     done
     # No AIW-owned or deployment-owned Podman gateway may be generated.
-    ! grep -Eq 'resource "openshell_(podman_gateway|docker_gateway_runtime|gateway_storage)"' "$stage/$name-tofu/"*.tf
+    if grep -Eq 'resource "openshell_(podman_gateway|docker_gateway_runtime|gateway_storage)"' "$stage/$name-tofu/"*.tf; then
+        echo '[XX] External deployment unexpectedly owns a managed gateway.' >&2
+        exit 1
+    fi
 done
 echo '[OK] Released native compiler: independent UUID-derived workspaces, external mTLS references, same-name sandboxes, stable workspace identity after display rename.'
 echo '[OK] Upstream executables, native Codex policy and single/multi-sandbox Hermes compile verified.'
