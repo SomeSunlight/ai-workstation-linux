@@ -213,7 +213,7 @@ class Deployments:
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("init", "path", "metadata", "member", "add", "first-apply", "filter", "state"))
+    parser.add_argument("action", choices=("init", "path", "metadata", "member", "add", "first-apply", "filter", "state", "preview"))
     parser.add_argument("argument", nargs="?")
     args = parser.parse_args()
     store = Deployments()
@@ -236,6 +236,12 @@ def main():
             store.add(uid, json.load(sys.stdin))
         elif args.action == "first-apply":
             store.require_first_apply(uid)
+        elif args.action == "preview":
+            from preview import plan
+            store.require_first_apply(uid)
+            if not args.argument:
+                raise Error("Verified native executable required")
+            sys.exit(plan(args.argument, directory / "deployment.yaml"))
         elif args.action == "filter":
             payload = json.load(sys.stdin)
             store.require_state(uid)

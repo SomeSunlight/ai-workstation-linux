@@ -2,7 +2,7 @@
 set -Eeuo pipefail
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd -P)"
 cd "$ROOT"
-for f in install.sh bootstrap/linux/install.sh bin/aiw-nemo bin/aiw-common.sh bin/aiw-agent-bundle bin/aiw-codex bin/aiw-hermes; do bash -n "$f"; done
+for f in install.sh bootstrap/linux/install.sh bin/aiw-nemo bin/aiw-common.sh bin/aiw-agent-bundle bin/aiw-codex bin/aiw-hermes agents/hermes/first-apply.sh; do bash -n "$f"; done
 tmp="$(mktemp -d)"
 trap 'rm -rf -- "$tmp"' EXIT # uniquely created test fixture
 mkdir "$tmp/bin" "$tmp/home"
@@ -125,7 +125,7 @@ EXPECTED
 )
 grep -Fq "privileged_step 'Install official OpenShell package' apt-get" bin/aiw-codex
 grep -Fq "interactive_step 'Install verified NemoClaw Agent Configs bundle' bundle install" bin/aiw-hermes
-grep -Fq "interactive_step 'Apply reviewed Hermes deployment' nemo apply" bin/aiw-hermes
+grep -Fq "interactive_step 'Apply reviewed Hermes deployment' nemo apply" agents/hermes/first-apply.sh
 echo '[OK] Foreground handoff has no competing progress wrapper and preserves failure status.'
 
 

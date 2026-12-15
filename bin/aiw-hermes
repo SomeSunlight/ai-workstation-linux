@@ -18,6 +18,7 @@ export AIW_DEPLOYMENT_UID
 DIR="$(store path)"
 CONFIG="$DIR/deployment.yaml"
 STATE="$DIR/.nemoclaw"
+source "$ROOT/agents/hermes/first-apply.sh"
 bundle() { "$ROOT/bin/aiw-agent-bundle" "$@"; }
 nemo() {
     local cli; cli="$(bundle path)"
@@ -75,23 +76,16 @@ case "$ACTION" in
     list) host_guard; require_config; [[ -d "$STATE" && ! -L "$STATE" ]] || fail 'No native deployment state.'; osh sandbox list -o json --page-token "${AIW_PAGE_TOKEN:-}" ;;
     configure) [[ $# == 2 ]] || fail 'Usage: aiw hermes configure NAME'; configure ;;
     status) host_guard; require_config; store member "$NAME"; osh sandbox get "$NAME" ;;
-    plan) runtime_check; require_config; log_init hermes; exec 9>"$HOME/.local/state/aiw/hermes.lock"; flock -n 9 || fail 'Another Hermes setup is active.'; lock_authoring; store first-apply; step 'Preview Hermes deployment' nemo plan "$CONFIG" --non-interactive ;;
-    apply)
+    plan|apply)
         runtime_check; require_config; log_init hermes
         exec 9>"$HOME/.local/state/aiw/hermes.lock"; flock -n 9 || fail 'Another Hermes setup is active.'
-        [[ -t 0 && -t 1 ]] || fail 'Interactive deployment terminal required.'
-        # Until the lifecycle gate is resolved, only an initial deployment
-        # with no native state is allowed. Never reconcile unknown or existing
-        # state as a side effect of an operator action.
         lock_authoring
-        store first-apply
-        step 'Pull official pinned Hermes image' podman pull "$(pin images.hermes)"
-        step 'Preview Hermes deployment' nemo plan "$CONFIG" --non-interactive
-        printf 'Apply may replace resources if the desired state or runtime differs. Review the displayed plan.\n'
-        read -r -p 'Apply the reviewed deployment? [y/N] ' choice
-        [[ "$choice" == y || "$choice" == Y ]] || exit 0
-        # Native CLI prompts for required credentials; no tee or shell tracing.
-        interactive_step 'Apply reviewed Hermes deployment' nemo apply "$CONFIG" ;;
+        if [[ "$ACTION" == plan ]]; then
+            store first-apply
+            preview_hermes
+        else
+            first_hermes_apply
+        fi ;;
     chat)
         runtime_check; require_config; store member "$NAME"
         require_phase "$NAME" Ready

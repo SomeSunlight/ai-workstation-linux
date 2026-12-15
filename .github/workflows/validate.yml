@@ -21,6 +21,7 @@ jobs:
           bash tests/smoke/agent-configs-bundle.sh
           python3 tests/smoke/agent-configs-contract.py
           python3 tests/smoke/cockpit-contract.py
+          python3 tests/smoke/hermes-preview-contract.py
           python3 tests/smoke/open-webui-contract.py
       - name: Verify no Windows and legacy Docker runtime imported
         shell: bash

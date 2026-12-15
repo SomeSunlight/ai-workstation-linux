@@ -42,8 +42,10 @@ class AgentContract(unittest.TestCase):
             self.assertIn(value, image)
     def test_hermes_native_deployment(self):
         script = read("bin/aiw-hermes")
-        self.assertIn('nemo apply "$CONFIG"', script)
-        self.assertIn('nemo plan "$CONFIG"', script)
+        apply = read("agents/hermes/first-apply.sh")
+        self.assertIn('nemo apply "$CONFIG"', apply)
+        self.assertIn('store preview "$cli"', apply)
+        self.assertIn('source "$ROOT/agents/hermes/first-apply.sh"', script)
         self.assertIn('"OPENROUTER_API_KEY"', read("agents/hermes/deployment.py"))
         self.assertIn("nemo_fabric_adapters.hermes.terminal", script)
         # Execute the actual embedded configuration generator, independently of Podman.

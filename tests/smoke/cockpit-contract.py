@@ -140,6 +140,7 @@ class CockpitContract(unittest.TestCase):
         self.assertTrue({"open", "stop", "restart", "status", "logs", "update"} <= keys)
         self.assertNotIn("install", keys)
         self.assertNotIn("stop", {a for _, a in c.webui_actions("inactive")})
+        self.assertIn(("Start and open in browser", "open"), c.webui_actions("inactive"))
 
 
 if __name__ == "__main__":

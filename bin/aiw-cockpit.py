@@ -299,6 +299,7 @@ def hermes_menu():
                 if declared:
                     try:
                         store.require_first_apply(uid)
+                        entries.append(("Preview configured deployment (no apply)", "plan"))
                         entries.append(("Preview and apply configured deployment", "apply"))
                     except deployments.Error as exc:
                         print(str(exc))
@@ -319,8 +320,8 @@ def hermes_menu():
                     invoke("hermes", "configure", name)
                 elif name:
                     print("Invalid sandbox name.")
-            elif action == "apply":
-                invoke("hermes", "apply")
+            elif action in ("plan", "apply"):
+                invoke("hermes", action)
             elif action == "status":
                 invoke("status")
     except (deployments.Error, OSError) as exc:
@@ -339,7 +340,7 @@ def webui_actions(state):
     if state == "active":
         return entries + [("Stop", "stop"), ("Restart", "restart")]
     if state in ("inactive", "failed"):
-        return entries + [("Start", "start")]
+        return [("Start and open in browser", "open"), *entries[1:], ("Start", "start")]
     return [("Inspect status", "status"), ("Logs", "logs")]
 
 

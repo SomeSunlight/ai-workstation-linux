@@ -113,15 +113,14 @@ only at the vendor's hidden prompt. The native CLI owns credentials and
 runtime state. The terminal interface is experimental upstream; each attach
 starts a new conversation, not a guaranteed resume of a previous one.
 For this incomplete checkpoint, apply is allowed only before any native state
-directory exists. The first apply already includes a preview. A separate
-native plan can write local planning state; do not run it first and assume
-that a subsequent apply is permitted. Existing or interrupted state is
+directory exists. The first apply already includes a preview. `aiw hermes plan` and the pre-apply preview use a unique private scratch directory, never the authoritative `.nemoclaw` directory. Successful previews clean their own disposable scratch; failed or interrupted previews retain it for diagnosis and do not prevent retry. Only explicit initial apply receives the authoritative state directory. A previously attempted native apply remains inspection-only. Existing or interrupted state is
 inspection-only pending lifecycle qualification. Replacement can delete
 unmounted state. Owner must qualify Hermes availability and retained history.
 
 ## Independent Open WebUI
 
 `aiw open-webui install`, `start`, `open`, `status`, `stop`.
+The inactive-service menu labels `open` explicitly as **Start and open in browser**.
 See [Open WebUI](open-webui.md). Its image, unit, data volume, and update
 workflow are independent of agent setup. It uses only loopback port 3000.
 
@@ -190,3 +189,8 @@ The Host / diagnostics area provides independent read-only status, installed ver
 ### Native runtime safety boundary
 
 The approved shared-gateway deployment design remains the target. The pinned CLI has no documented atomic create-only/no-replacement apply: a reviewed plan and a later apply are different planning operations. The SDK can replace an exited sandbox; a preview alone is not a guarantee that other sandboxes remain untouched. Do not export a separate OpenTofu controller or edit vendor state to bypass that boundary. The current operator therefore continues to refuse reconciliation after native state exists. The pinned [retention guide](https://github.com/NVIDIA/NemoClaw/blob/7b93b56dfe019213106c6a9d231055b8dec0a718/docs/build-deploy/state.md#choosing-what-to-retain-for-each-harness) also documents that a replacement Hermes runtime begins a new session despite retained native session history. A managed-terminal attach, history availability and same-conversation resume are separate acceptance tests. See PLAN.md for the exact upstream gate and remaining verification.
+
+
+### Fresh preview cancellation
+
+The pinned SDK creates an intent record on a successful fresh `plan` even though it does not mutate runtime resources. AIW therefore uses a new `.preview-*` directory inside the verified private deployment directory for each preview. Scratch is not a deployment or registry entry. Declining the confirmation leaves the desired document editable; repeating a preview does not reserve or create the authoritative runtime state. Failed native apply is different: preserve its `.nemoclaw` and do not retry implicitly. The mock PTY regression exercises these boundaries; real native cancellation on WSL remains an acceptance check.
