@@ -34,7 +34,9 @@ osh() {
     fi
 }
 lock_authoring() {
-    exec 8>"$HOME/.local/state/aiw/hermes/.authoring.lock"
+    local lock="$HOME/.local/state/aiw/hermes/.authoring.lock"
+    [[ ! -L "$lock" && ( ! -e "$lock" || ( -f "$lock" && -O "$lock" ) ) ]] || fail 'Unsafe authoring lock path.'
+    exec 8<>"$lock"
     flock -n 8 || fail 'Deployment authoring is active. Retry when it finishes.'
 }
 require_config() {

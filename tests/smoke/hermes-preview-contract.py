@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import pty
 import select
+import signal
 import subprocess
 import sys
 import tempfile
@@ -33,6 +34,7 @@ if operation == "plan":
     sys.exit(int(os.environ.get("PLAN_RC", "0")))
 assert operation == "apply"
 assert state.name == ".nemoclaw"
+sys.exit(int(os.environ.get("APPLY_RC", "0")))
 '''
 HARNESS = r'''
 set -Eeuo pipefail
@@ -73,15 +75,16 @@ class PreviewContract(unittest.TestCase):
         self.sentinel = self.home / "do-not-delete"
         self.sentinel.write_text("preserved")
 
-    def run_action(self, action, answer=None, plan_rc=0):
+    def run_action(self, action, answer=None, plan_rc=0, apply_rc=0):
         env = {**os.environ, "HOME": str(self.home), "TEST_ROOT": str(ROOT),
                "TEST_DIR": str(self.directory), "MOCK": str(self.mock),
                "TRACE": str(self.trace), "SENTINEL": str(self.sentinel),
-               "ACTION": action, "AIW_DEPLOYMENT_UID": self.uid, "PLAN_RC": str(plan_rc)}
+               "ACTION": action, "AIW_DEPLOYMENT_UID": self.uid, "PLAN_RC": str(plan_rc),
+               "APPLY_RC": str(apply_rc)}
         master, slave = pty.openpty()
         output = b""
         proc = subprocess.Popen(["bash", "-c", HARNESS], stdin=slave, stdout=slave,
-                                stderr=slave, env=env)
+                                stderr=slave, env=env, start_new_session=True)
         os.close(slave)
         sent = False
         deadline = time.monotonic() + 15
@@ -96,14 +99,17 @@ class PreviewContract(unittest.TestCase):
                         break
                     output += data
                     if answer is not None and not sent and b"Apply this initial deployment?" in output:
-                        os.write(master, answer.encode())
+                        if answer == "SIGINT":
+                            os.killpg(proc.pid, signal.SIGINT)
+                        else:
+                            os.write(master, answer.encode())
                         sent = True
                 elif proc.poll() is not None:
                     break
             return proc.wait(timeout=2), output.decode(errors="replace")
         finally:
             if proc.poll() is None:
-                proc.kill()
+                os.killpg(proc.pid, signal.SIGKILL)
                 proc.wait()
             os.close(master)
 
@@ -135,6 +141,21 @@ class PreviewContract(unittest.TestCase):
         before = self.trace.read_text()
         self.assertNotEqual(self.run_action("apply")[0], 0)
         self.assertNotEqual(self.run_action("plan")[0], 0)
+        self.assertEqual(self.trace.read_text(), before)
+
+    def test_interrupt_at_confirmation_never_applies(self):
+        rc, out = self.run_action("apply", "SIGINT")
+        self.assertIn(rc, (-signal.SIGINT, 130), out)
+        self.assertFalse((self.directory / ".nemoclaw").exists())
+        self.assertNotIn("apply ", self.trace.read_text())
+        self.assertEqual(self.run_action("plan")[0], 0)
+
+    def test_failed_native_apply_preserves_state_and_blocks_retry(self):
+        rc, out = self.run_action("apply", "y\n", apply_rc=17)
+        self.assertEqual(rc, 17, out)
+        self.assertEqual((self.directory / ".nemoclaw/intent.json").read_text(), "apply")
+        before = self.trace.read_text()
+        self.assertNotEqual(self.run_action("apply")[0], 0)
         self.assertEqual(self.trace.read_text(), before)
 
     def test_cleanup_refuses_replaced_stage(self):

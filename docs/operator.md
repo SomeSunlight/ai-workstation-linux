@@ -194,3 +194,5 @@ The approved shared-gateway deployment design remains the target. The pinned CLI
 ### Fresh preview cancellation
 
 The pinned SDK creates an intent record on a successful fresh `plan` even though it does not mutate runtime resources. AIW therefore uses a new `.preview-*` directory inside the verified private deployment directory for each preview. Scratch is not a deployment or registry entry. Declining the confirmation leaves the desired document editable; repeating a preview does not reserve or create the authoritative runtime state. Failed native apply is different: preserve its `.nemoclaw` and do not retry implicitly. The mock PTY regression exercises these boundaries; real native cancellation on WSL remains an acceptance check.
+
+The upstream artifact CI also compiles (never applies) two external mTLS Podman documents with the same sandbox name and different UUIDs, plus a renamed document retaining the first UUID. The released compiler's workspace derivation and absence of managed gateway resources are checked. This is not a qualification of live shared-gateway ownership, persisted rename or credential isolation.
