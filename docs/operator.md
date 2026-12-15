@@ -136,8 +136,8 @@ on the target WSL host. No automatic merge or live production changes.
 
 ## Sandbox-first cockpit (implementation checkpoint)
 
-The top-level menu groups Codex sandboxes, Hermes sandboxes and the
-independent human workbench. Choose a sandbox by number; the name comes
+The top-level menu separates OpenShell + Codex, Open WebUI and
+NemoClaw + OpenShell. Choose a sandbox by number; the name comes
 from the native gateway inventory, never a second AIW registry. Codex
 creation requires a user-selected name. Direct actions take that explicit
 name. Creating a second Codex sandbox does not replace an existing name.
@@ -162,9 +162,8 @@ not a complete acceptance candidate.
 
 ### Remaining Hermes architecture gate
 
-The first Hermes configuration is named and supports OpenRouter or an explicit
-Dispatcher endpoint. Multiple Hermes deployments and managed lifecycle are
-not yet exposed. The pinned Hermes v0.22.7 renderer implements native
+Named local Hermes deployments support OpenRouter or an explicit Dispatcher
+endpoint. Multiple live deployments and managed lifecycle are not yet exposed. The pinned Hermes v0.22.7 renderer implements native
 `/sessions` and `/resume` through session RPC; see
 [session commands](https://github.com/NousResearch/hermes-agent/blob/v0.22.7/ui-tui/src/app/slash/commands/session.ts).
 This is a candidate for continuation within the managed Fabric terminal,
@@ -180,8 +179,8 @@ but changes the gateway/port topology unless an external shared gateway
 can be qualified. The choice needs explicit architectural review before
 multi-Hermes creation or restart is presented as non-destructive.
 
-### Approved target: sandbox-first navigation with native deployments (not yet implemented)
+### Native deployment authoring checkpoint (not a complete runtime candidate)
 
 The owner chose native multi-deployment support, not a mandatory deployment per sandbox. Entering NemoClaw + OpenShell with no deployments initializes the first local deployment configuration (proposed name `default`); it must not implicitly start a gateway, create a sandbox or apply a deployment. Subsequent deployments are explicitly named. Display only `Current Deployment: <name>` and the numbered sandboxes of that deployment. `Switch / manage deployment` opens numbered deployment selection, creation, switching and renaming, following the same interaction pattern as sandbox selection. Remember the current selection across cockpit invocations as a preference, not a registry. Never display every deployment and sandbox simultaneously. A deployment can contain multiple named sandboxes and shared or individual policies. Native UUID and state remain stable when changing the visible name; safe native rename must be qualified. Scope every operation to the selected deployment and sandbox. No separate authoritative registry, automatic reconciliation or destructive recovery. The main menu separates `OpenShell + Codex`, `Open WebUI`, and `NemoClaw + OpenShell`, with independent host/diagnostic access. Only the NemoClaw area has a deployment selector. Both agent areas use consistent numbered sandbox interaction, but retain their separate native backends. Open WebUI and host actions remain independent.
 
-Use **harness** for the agent framework/runtime (Hermes, Codex, future Goose); an agent is a configured instance of a harness, a sandbox is its isolation boundary, and a session is a conversation or work sequence. Direct OpenShell Codex subscription mode stays independent; native Agent Configs membership is not required. The shared external gateway/workspace topology for NemoClaw deployments, empty desired-state semantics, safe rename and native lifecycle require qualification before this target can be offered as a working menu. See PLAN.md for acceptance criteria.
+Use **harness** for the agent framework/runtime (Hermes, Codex, future Goose); an agent is a configured instance of a harness, a sandbox is its isolation boundary, and a session is a conversation or work sequence. Direct OpenShell Codex subscription mode stays independent; native Agent Configs membership is not required. The pinned schema requires at least one sandbox and selected inference provider. A local default draft therefore has only native metadata and an empty sandbox map, and is never submitted to NemoClaw. The first configured sandbox completes the desired document. The authoring checkpoint stores each document and native state in a private UUID directory, with one current-selection preference. Multiple sandbox definitions can be authored before the first apply. Rename is allowed only before native state exists. All selected Hermes commands pin the deployment UUID and verify sandbox membership; bundled `nemoclaw osh` selects the saved native workspace. The current checkpoint allows only one deployment to acquire native state: the shared external gateway, safe applied-state rename, additional live sandboxes, native lifecycle and session continuity remain to be qualified. No second gateway is implicitly created. See PLAN.md for acceptance criteria.

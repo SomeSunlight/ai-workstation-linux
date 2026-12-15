@@ -71,6 +71,36 @@ class CockpitContract(unittest.TestCase):
                 store.rename(default, "blocked")
             self.assertEqual(store.selected(default)[2]["metadata"]["name"], "default")
 
+    def test_native_multi_sandbox_draft_and_conflicting_provider(self):
+        spec = importlib.util.spec_from_file_location(
+            "native_generator", ROOT / "agents/hermes/deployment.py")
+        generator = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(generator)
+        with tempfile.TemporaryDirectory() as tmp:
+            store = c.deployments.Deployments(Path(tmp) / "hermes")
+            uid = store.initialize()
+            def generate(name, provider="openrouter", endpoint=None):
+                return generator.deployment(uid, "1000", "image@sha256:" + "a"*64,
+                                            "model", name, provider, endpoint, "default")
+            store.add(uid, generate("first"))
+            store.add(uid, generate("second", "dispatcher", "https://dispatcher.example.test/v1"))
+            self.assertEqual(set(store.selected()[2]["spec"]["sandboxes"]), {"first", "second"})
+            with self.assertRaises(c.deployments.Error):
+                store.add(uid, generate("first"))
+            with self.assertRaises(c.deployments.Error):
+                store.add(uid, generate("third", "dispatcher", "https://other.example.test/v1"))
+            self.assertEqual(set(store.selected()[2]["spec"]["sandboxes"]), {"first", "second"})
+            path = store.require_first_apply(uid)
+            other = store.create("other")
+            store.add(other, generator.deployment(other, "1000", "image@sha256:" + "a"*64,
+                                                  "model", "first", deployment_name="other"))
+            (path / ".nemoclaw").mkdir(mode=0o700)
+            with self.assertRaises(c.deployments.Error):
+                store.require_first_apply(other)
+            with self.assertRaises(c.deployments.Error):
+                store.add(uid, generate("third"))
+            self.assertEqual(set(store.selected(other)[2]["spec"]["sandboxes"]), {"first"})
+
     def test_hermes_invocation_pins_selected_deployment(self):
         with patch.object(c, "ACTIVE_DEPLOYMENT", "selected"), patch.object(c.subprocess, "run") as run:
             run.return_value.stdout = "{}"

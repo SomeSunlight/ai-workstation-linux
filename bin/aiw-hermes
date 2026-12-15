@@ -5,11 +5,17 @@ source "$ROOT/bin/aiw-common.sh"
 umask 077
 store() { python3 "$ROOT/agents/hermes/deployments.py" "$@"; }
 # Resolve once, then pin the UUID for every operation in this process.
-if [[ "${1:-list}" == configure && -z "${AIW_DEPLOYMENT_UID:-}" ]]; then
-    export AIW_DEPLOYMENT_UID="$(store init)"
+host_guard
+if [[ "${1:-list}" == configure ]]; then
+    [[ $# == 2 && -t 0 && -t 1 ]] || fail 'Usage: aiw hermes configure NAME (interactive terminal required)'
+    sandbox_name "$2"
+    if [[ -z "${AIW_DEPLOYMENT_UID:-}" ]]; then
+        AIW_DEPLOYMENT_UID="$(store init)"
+    fi
 fi
+AIW_DEPLOYMENT_UID="$(store metadata uid)"
+export AIW_DEPLOYMENT_UID
 DIR="$(store path)"
-export AIW_DEPLOYMENT_UID="$(store metadata uid)"
 CONFIG="$DIR/deployment.yaml"
 STATE="$DIR/.nemoclaw"
 bundle() { "$ROOT/bin/aiw-agent-bundle" "$@"; }
@@ -18,7 +24,18 @@ nemo() {
     [[ -x "$cli" ]] || fail 'Install verified Agent Configs bundle first: aiw hermes configure.'
     "$cli" --state-dir "$STATE" "$@"
 }
-osh() { nemo osh -- "$@"; }
+osh() {
+    store state
+    if [[ "${1:-}" == sandbox && "${2:-}" == list ]]; then
+        nemo osh -- "$@" | store filter
+    else
+        nemo osh -- "$@"
+    fi
+}
+lock_authoring() {
+    exec 8>"$HOME/.local/state/aiw/hermes/.authoring.lock"
+    flock -n 8 || fail 'Deployment authoring is active. Retry when it finishes.'
+}
 require_config() {
     [[ -f "$CONFIG" && ! -L "$CONFIG" && -O "$CONFIG" ]] || fail 'Hermes is not configured. Run aiw hermes configure.'
 }
@@ -55,10 +72,10 @@ ACTION="${1:-list}"
 NAME="${2:-hermes}"
 sandbox_name "$NAME"
 case "$ACTION" in
-    list) host_guard; require_config; [[ -d "$STATE" && ! -L "$STATE" ]] || fail 'No native deployment state.'; osh sandbox list -o json --page-token "${AIW_PAGE_TOKEN:-}" | store filter ;;
+    list) host_guard; require_config; [[ -d "$STATE" && ! -L "$STATE" ]] || fail 'No native deployment state.'; osh sandbox list -o json --page-token "${AIW_PAGE_TOKEN:-}" ;;
     configure) [[ $# == 2 ]] || fail 'Usage: aiw hermes configure NAME'; configure ;;
     status) host_guard; require_config; store member "$NAME"; osh sandbox get "$NAME" ;;
-    plan) runtime_check; require_config; log_init hermes; exec 9>"$HOME/.local/state/aiw/hermes.lock"; flock -n 9 || fail 'Another Hermes setup is active.'; store first-apply; step 'Preview Hermes deployment' nemo plan "$CONFIG" --non-interactive ;;
+    plan) runtime_check; require_config; log_init hermes; exec 9>"$HOME/.local/state/aiw/hermes.lock"; flock -n 9 || fail 'Another Hermes setup is active.'; lock_authoring; store first-apply; step 'Preview Hermes deployment' nemo plan "$CONFIG" --non-interactive ;;
     apply)
         runtime_check; require_config; log_init hermes
         exec 9>"$HOME/.local/state/aiw/hermes.lock"; flock -n 9 || fail 'Another Hermes setup is active.'
@@ -66,6 +83,7 @@ case "$ACTION" in
         # Until the lifecycle gate is resolved, only an initial deployment
         # with no native state is allowed. Never reconcile unknown or existing
         # state as a side effect of an operator action.
+        lock_authoring
         store first-apply
         step 'Pull official pinned Hermes image' podman pull "$(pin images.hermes)"
         step 'Preview Hermes deployment' nemo plan "$CONFIG" --non-interactive

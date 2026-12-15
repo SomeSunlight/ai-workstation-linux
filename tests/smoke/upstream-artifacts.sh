@@ -31,4 +31,22 @@ test -d "$stage/hermes-tofu"
 python3 "$ROOT/agents/hermes/deployment.py" deadbeef-0000-4000-8000-000000000002 "$(id -u)" "$(pin images.hermes)" local-model --name research --provider dispatcher --endpoint https://dispatcher.example.test:8443/v1 > "$stage/dispatcher.yaml"
 env -u AIW_DISPATCHER_API_KEY -u XDG_CONFIG_HOME -u XDG_STATE_HOME HOME="$stage/home" "$nemo" compile "$stage/dispatcher.yaml" --output "$stage/dispatcher-tofu"
 test -d "$stage/dispatcher-tofu"
-echo '[OK] Upstream executables, native Codex policy and actual Hermes compile verified.'
+# Compile the real local authoring output with two sandbox/provider definitions.
+PYTHONPATH="$ROOT/agents/hermes" python3 - "$stage" "$(id -u)" "$(pin images.hermes)" <<'PY'
+import sys
+from pathlib import Path
+from deployment import deployment
+from deployments import Deployments
+stage, user, image = sys.argv[1:]
+store = Deployments(Path(stage) / "authored")
+uid = store.initialize()
+store.add(uid, deployment(uid, user, image, "openai/gpt-4o-mini", "first",
+                          deployment_name="default"))
+store.add(uid, deployment(uid, user, image, "local-model", "second",
+                          "dispatcher", "https://dispatcher.example.test/v1", "default"))
+_, path, _ = store.selected()
+(Path(stage) / "multi-path").write_text(str(path / "deployment.yaml"))
+PY
+env -u OPENROUTER_API_KEY -u AIW_DISPATCHER_API_KEY -u XDG_CONFIG_HOME -u XDG_STATE_HOME HOME="$stage/home" "$nemo" compile "$(cat "$stage/multi-path")" --output "$stage/multi-tofu"
+test -d "$stage/multi-tofu"
+echo '[OK] Upstream executables, native Codex policy and single/multi-sandbox Hermes compile verified.'

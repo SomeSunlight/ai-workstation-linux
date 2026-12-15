@@ -191,6 +191,10 @@ class Deployments:
                 doc["spec"] = incoming
             atomic(path / "deployment.yaml", json.dumps(doc, indent=2) + "\n")
 
+    def require_state(self, uid):
+        _, directory, _ = self.selected(uid)
+        private(directory / ".nemoclaw", True)
+
     def require_first_apply(self, uid):
         _, path, doc = self.selected(uid)
         if not doc["spec"]["sandboxes"]:
@@ -206,7 +210,7 @@ class Deployments:
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("init", "path", "metadata", "member", "add", "first-apply", "filter"))
+    parser.add_argument("action", choices=("init", "path", "metadata", "member", "add", "first-apply", "filter", "state"))
     parser.add_argument("argument", nargs="?")
     args = parser.parse_args()
     store = Deployments()
@@ -219,7 +223,10 @@ def main():
             print(directory)
         elif args.action == "metadata":
             print(doc["metadata"][args.argument])
+        elif args.action == "state":
+            store.require_state(uid)
         elif args.action == "member":
+            store.require_state(uid)
             if args.argument not in doc["spec"]["sandboxes"]:
                 raise Error("Sandbox not declared in selected deployment")
         elif args.action == "add":
@@ -228,8 +235,12 @@ def main():
             store.require_first_apply(uid)
         elif args.action == "filter":
             payload = json.load(sys.stdin)
-            payload["sandboxes"] = [row for row in payload["sandboxes"]
-                                    if row["name"] in doc["spec"]["sandboxes"]]
+            store.require_state(uid)
+            rows = payload["sandboxes"]
+            if not isinstance(rows, list) or not isinstance(payload["next_page_token"], str):
+                raise Error("Invalid native inventory")
+            if any(row["name"] not in doc["spec"]["sandboxes"] for row in rows):
+                raise Error("Native inventory contains an undeclared sandbox; refusing ambiguous ownership")
             print(json.dumps(payload))
     except (Error, OSError, KeyError, TypeError, ValueError) as exc:
         parser.exit(1, f"{exc}\n")
