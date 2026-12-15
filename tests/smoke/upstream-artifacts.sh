@@ -27,4 +27,8 @@ nemo="$(HOME="$stage/home" "$ROOT/bin/aiw-agent-bundle" path)"
 python3 "$ROOT/agents/hermes/deployment.py" deadbeef-0000-4000-8000-000000000001 "$(id -u)" "$(pin images.hermes)" openai/gpt-4o-mini > "$stage/hermes.yaml"
 env -u OPENROUTER_API_KEY -u XDG_CONFIG_HOME -u XDG_STATE_HOME HOME="$stage/home" "$nemo" compile "$stage/hermes.yaml" --output "$stage/hermes-tofu"
 test -d "$stage/hermes-tofu"
+# Compile the actual Dispatcher variant as well, with a non-routable example name.
+python3 "$ROOT/agents/hermes/deployment.py" deadbeef-0000-4000-8000-000000000002 "$(id -u)" "$(pin images.hermes)" local-model --name research --provider dispatcher --endpoint https://dispatcher.example.test:8443/v1 > "$stage/dispatcher.yaml"
+env -u AIW_DISPATCHER_API_KEY -u XDG_CONFIG_HOME -u XDG_STATE_HOME HOME="$stage/home" "$nemo" compile "$stage/dispatcher.yaml" --output "$stage/dispatcher-tofu"
+test -d "$stage/dispatcher-tofu"
 echo '[OK] Upstream executables, native Codex policy and actual Hermes compile verified.'

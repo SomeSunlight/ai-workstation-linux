@@ -93,17 +93,22 @@ Do not use a production ContextCanon workload before acceptance.
 ## Hermes (native Agent Configs)
 
 ```sh
-aiw hermes configure
+aiw hermes configure my-hermes
 aiw hermes apply
-aiw hermes status
-aiw hermes chat
+aiw hermes status my-hermes
+aiw hermes chat my-hermes
 ```
 
 Configure installs the verified v0.1.0 bundle (GitHub CLI attestation may
 require interactive GitHub authentication) and creates private desired state
 with stable UID, official Hermes image, rootless Podman and OpenRouter model
-of your choice. It does not deploy. Apply pulls the pinned image, displays
-the upstream plan and requires confirmation. Enter the OpenRouter credential
+of your choice, or a user-approved private Dispatcher HTTPS OpenAI-compatible
+base URL and model. The Dispatcher credential is referenced as
+`AIW_DISPATCHER_API_KEY` and entered only at the native hidden prompt.
+Do not disable certificate checks: both the host and the OpenShell supervisor
+must trust the endpoint's certificate chain. Private DNS, reachability,
+TLS, authentication and inference need actual qualification. It does not deploy. Apply pulls the pinned image, displays
+the upstream plan and requires confirmation. Enter the selected provider's credential
 only at the vendor's hidden prompt. The native CLI owns credentials and
 runtime state. The terminal interface is experimental upstream; each attach
 starts a new conversation, not a guaranteed resume of a previous one.
@@ -150,3 +155,23 @@ The operator must not infer Fabric readiness solely from OpenShell Ready,
 or invoke an implicit apply to restart an agent. Named Hermes creation,
 native resume and Dispatcher qualification remain open; this checkpoint is
 not a complete acceptance candidate.
+
+### Remaining Hermes architecture gate
+
+The first Hermes configuration is named and supports OpenRouter or an explicit
+Dispatcher endpoint. Multiple Hermes deployments and managed lifecycle are
+not yet exposed. The pinned Hermes v0.22.7 renderer implements native
+`/sessions` and `/resume` through session RPC; see
+[session commands](https://github.com/NousResearch/hermes-agent/blob/v0.22.7/ui-tui/src/app/slash/commands/session.ts).
+This is a candidate for continuation within the managed Fabric terminal,
+not evidence that the deployed Fabric backend supports same-session resume
+across stop/start. Do not launch a second unmanaged Hermes process or copy
+Fabric credentials to simulate parity.
+
+A shared desired-state document supports up to 32 sandboxes but apply
+recomputes a plan for the entire deployment and may replace an existing
+sandbox. The published v0.1.0 CLI has no create-only or saved-plan apply
+option. A separate native deployment per sandbox isolates reconciliation,
+but changes the gateway/port topology unless an external shared gateway
+can be qualified. The choice needs explicit architectural review before
+multi-Hermes creation or restart is presented as non-destructive.

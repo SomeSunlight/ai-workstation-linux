@@ -44,7 +44,7 @@ class AgentContract(unittest.TestCase):
         script = read("bin/aiw-hermes")
         self.assertIn('nemo apply "$CONFIG"', script)
         self.assertIn('nemo plan "$CONFIG"', script)
-        self.assertIn('"env":"OPENROUTER_API_KEY"', read("agents/hermes/deployment.py"))
+        self.assertIn('"OPENROUTER_API_KEY"', read("agents/hermes/deployment.py"))
         self.assertIn("nemo_fabric_adapters.hermes.terminal", script)
         # Execute the actual embedded configuration generator, independently of Podman.
         import subprocess, sys
@@ -52,5 +52,19 @@ class AgentContract(unittest.TestCase):
         cfg = json.loads(p.stdout)
         self.assertEqual(cfg["spec"]["gateway"]["target"]["podman"]["engine"],"unix:///run/user/1000/podman/podman.sock")
         self.assertEqual(cfg["spec"]["sandboxes"]["hermes"]["agent"]["inference"]["routes"][0]["overrides"]["model"],"openai/gpt-4o-mini")
+    def test_named_dispatcher_configuration(self):
+        import subprocess, sys
+        args = [sys.executable,str(ROOT / "agents/hermes/deployment.py"),"deadbeef-0000-4000-8000-000000000001","1000","example@sha256:"+"a"*64,"local-model","--name","research","--provider","dispatcher","--endpoint"]
+        out = subprocess.run(args+["https://dispatcher.example.test:8443/v1"],check=True,capture_output=True,text=True)
+        cfg=json.loads(out.stdout)["spec"]
+        self.assertEqual(list(cfg["sandboxes"]),["research"])
+        provider=cfg["inferenceProviders"]["dispatcher"]
+        self.assertEqual(provider["credential"],{"env":"AIW_DISPATCHER_API_KEY"})
+        self.assertEqual(provider["endpoint"],"https://dispatcher.example.test:8443/v1")
+        self.assertEqual(cfg["sandboxes"]["research"]["agent"]["inference"]["routes"][0]["providerRef"],"dispatcher")
+        for invalid in ("http://dispatcher.example.test/v1","https://user:password@dispatcher.example.test/v1","https://dispatcher.example.test/v1?key=secret","https://dispatcher.example.test/v1#token"):
+            result=subprocess.run(args+[invalid],capture_output=True,text=True)
+            self.assertNotEqual(result.returncode,0)
+            self.assertEqual(result.stdout,"")
 if __name__ == "__main__":
     unittest.main()

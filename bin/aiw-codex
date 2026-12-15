@@ -107,7 +107,13 @@ case "$ACTION" in
     install)
         [[ $# == 2 ]] || fail 'Usage: aiw codex install NAME'
         host_guard; log_init codex; exec 9>"$HOME/.local/state/aiw/codex-install.lock"; flock -n 9 || fail "Another Codex install is active."
-        install_gateway; build_image; create_sandbox
+        if [[ -e "$RECEIPT" || -L "$RECEIPT" ]]; then
+            runtime_check; verify_gateway
+        else
+            install_gateway
+        fi
+        require_phase "$NAME" Absent
+        build_image; create_sandbox
         require_phase "$NAME" Ready
         report 'Sandbox ready. Verify isolation before owner subscription authentication.' ;;
     status) host_guard; verify_gateway; osh sandbox get "$NAME" ;;

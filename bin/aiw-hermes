@@ -26,13 +26,26 @@ configure() {
     fi
     [[ ! -e "$STATE" ]] || fail 'Existing state without deployment file; refusing adoption.'
     interactive_step 'Install verified NemoClaw Agent Configs bundle' bundle install
-    local model uid
-    read -r -p 'OpenRouter model ID (provider/model): ' model
-    [[ "$model" =~ ^[a-zA-Z0-9._-]+/[a-zA-Z0-9._:-]+$ ]] || fail 'Expected an OpenRouter model ID, not a credential.'
+    local model uid provider endpoint choice name="$NAME" payload
+    local -a options=()
+    [[ -t 0 && -t 1 ]] || fail 'Interactive setup terminal required.'
+    printf '1) OpenRouter\n2) Approved private Dispatcher (HTTPS)\n'
+    read -r -p 'Inference provider [1/2]: ' choice
+    case "$choice" in
+        1) provider=openrouter ;;
+        2) provider=dispatcher
+           read -r -p 'Approved Dispatcher HTTPS OpenAI-compatible base URL: ' endpoint
+           printf 'Authorize inference access only to the specified Dispatcher endpoint: %s\n' "$endpoint"
+           read -r -p 'Confirm endpoint? [y/N] ' choice
+           [[ "$choice" == y || "$choice" == Y ]] || return 0
+           options=(--endpoint "$endpoint") ;;
+        *) fail 'No provider selected.' ;;
+    esac
+    read -r -p 'Model ID (not a credential): ' model
     uid="$(uuidgen)"
+    payload="$(python3 "$ROOT/agents/hermes/deployment.py" "$uid" "$(id -u)" "$(pin images.hermes)" "$model" --name "$name" --provider "$provider" "${options[@]}")" || fail 'Invalid deployment input.'
     mkdir -p "$DIR"
-    (set -o noclobber; python3 "$ROOT/agents/hermes/deployment.py" "$uid" "$(id -u)" "$(pin images.hermes)" "$model" > "$CONFIG"
-    )
+    (set -o noclobber; printf '%s\n' "$payload" > "$CONFIG")
     report 'Saved private desired state; no runtime changes. Next: aiw hermes apply.'
 }
 ACTION="${1:-list}"
@@ -40,7 +53,7 @@ NAME="${2:-hermes}"
 sandbox_name "$NAME"
 case "$ACTION" in
     list) host_guard; require_config; osh sandbox list -o json --page-token "${AIW_PAGE_TOKEN:-}" ;;
-    configure) configure ;;
+    configure) [[ $# == 2 ]] || fail 'Usage: aiw hermes configure NAME'; configure ;;
     status) host_guard; require_config; osh sandbox get "$NAME" ;;
     plan) runtime_check; require_config; log_init hermes; step 'Preview Hermes deployment' nemo plan "$CONFIG" --non-interactive ;;
     apply)
@@ -57,6 +70,7 @@ case "$ACTION" in
         runtime_check; require_config
         require_phase "$NAME" Ready
         [[ -t 0 && -t 1 ]] || fail 'Interactive terminal required.'
+        printf 'Open the managed Hermes terminal. Native /sessions offers conversation selection; reattachment remains to be qualified.\n'
         osh sandbox exec -n "$NAME" --tty -- /opt/fabric/bin/python -m nemo_fabric_adapters.hermes.terminal --connection /sandbox/artifacts/.fabric/state/nvidia.fabric.hermes/main/interfaces/tui.json ;;
     shell) runtime_check; require_config; require_phase "$NAME" Ready; osh sandbox exec -n "$NAME" --tty -- /bin/bash ;;
     upload|download)

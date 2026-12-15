@@ -279,3 +279,12 @@ Upstream source evidence: [Agent Configs usage, multiple sandboxes and change pa
 - [ ] Complete CCW-018 verification (including cancellation and noninteractive stdout), actual WSL acceptance, final exact-head CI and Windows immutable pin only after coherent candidate.
 
 Block A is deliberately not an owner acceptance candidate; leave PR #21 draft and Windows PR #92 pin unchanged.
+
+### Sandbox-first checkpoint B — Hermes configuration and architecture gate
+
+- [x] Block A exact-head CI: all five jobs passed at `ed1b860e9b04b7b4fd85399f1940a50924e38b13` ([run 49566295878](https://github.com/SomeSunlight/ai-workstation-linux/actions/runs/49566295878)).
+- [x] Existing Codex gateway verification instead of re-enabling the service during creation of another named sandbox; check absence before image build.
+- [x] First named Hermes desired state and explicit approved HTTPS Dispatcher endpoint, using native provider credentials by environment reference; source tests and real offline native compile added. Live inference not verified.
+- [ ] Native Hermes TUI session picker qualification: pinned Hermes v0.22.7 has `/sessions` and `/resume` in its renderer, invoking native session RPC. Fabric terminal attachment itself starts a new session and offers no resume selector. Verify same native session ID/history via the managed backend, then after stop/start and WSL restart. No second unmanaged runtime or credential extraction.
+- [ ] Material architecture gate: Agent Configs v0.1.0 supports shared multi-sandbox YAML but apply always recomputes and reconciles the whole deployment; no saved-plan/create-only apply option documented. Separate native deployments constrain blast radius, but one managed gateway per deployment changes topology. A qualified shared external gateway is another possibility. Resolve safe ownership/lifecycle boundary before claiming non-destructive multiple Hermes creation and continuation. See docs/operator.md. No Windows pin update or owner acceptance yet.
+- [ ] Exact-head CI for block B; remaining CCW-018 cancellation/TTY audit, provider/model/channel and backup coverage, actual transfers, session/persistence and reboot acceptance.

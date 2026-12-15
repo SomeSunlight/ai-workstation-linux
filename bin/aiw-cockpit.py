@@ -141,7 +141,7 @@ def sandbox_actions(agent, phase):
                        ("Select a conversation (native Codex picker)", "sessions"),
                        ("Subscription login", "login"), ("Login status", "login-status")] + entries
         else:
-            entries = [("Open Fabric terminal (new conversation)", "chat")] + entries
+            entries = [("Open Hermes terminal (native /sessions; resume unqualified)", "chat")] + entries
         entries += [("Open shell inside sandbox", "shell"),
                     ("Upload file/directory", "upload"),
                     ("Download file/directory", "download")]
@@ -196,7 +196,7 @@ def agent_menu(agent):
             if agent == "codex":
                 entries = [("Set up Codex and create a named sandbox", "create")]
             else:
-                entries = [("Configure Hermes deployment (no runtime changes)", "configure")]
+                entries = [("Configure first named Hermes sandbox (no runtime changes)", "configure")]
         else:
             try:
                 rows = inventory(agent)
@@ -205,9 +205,9 @@ def agent_menu(agent):
                     entries.append(("Create another Codex sandbox", "create"))
             except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError, KeyboardInterrupt):
                 print("Native inventory unavailable — state unknown, not empty.")
-                if agent == "hermes" and not (base / "hermes/.nemoclaw").exists():
+                if agent == "hermes":
                     entries.append(("Preview initial configured Hermes deployment", "plan"))
-                    entries.append(("Apply initial configured Hermes deployment (review required)", "apply"))
+                    entries.append(("Review and apply configured deployment (advanced; may replace resources)", "apply"))
                 entries.append(("System status", "status"))
         if agent == "hermes":
             print("Hermes parity is pending: Fabric resume and lifecycle are not qualified.")
@@ -222,6 +222,12 @@ def agent_menu(agent):
             create_codex()
         elif action == "status":
             invoke("status")
+        elif action == "configure":
+            name = ask("First Hermes sandbox name (Enter cancels): ")
+            if name and NAME.fullmatch(name):
+                invoke("hermes", "configure", name)
+            elif name:
+                print("Invalid sandbox name. No changes made.")
         else:
             invoke(agent, action)
 
