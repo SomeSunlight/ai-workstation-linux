@@ -245,3 +245,12 @@ The experimental phase is closed; full qualification is not complete. See docs/c
 Exit: implementation and automated qualification ready for owner practical acceptance; no automatic merge. Windows draft PR #92 initial full CI 49327226958 green; final Linux pin and Windows CI recorded in its own PR/PLAN. No live WSL resources were created by this connector development block. No migration, database patches, sandbox recovery, API-key fallback or ContextCanon workload changes.
 
 Environment limitation: direct git ls-remote failed to resolve github.com; connector access works. Do not claim local checkout or executed runtime tests. All implementation commits were made via GitHub connector with guarded branch-head updates; CI is the execution evidence.
+
+
+### Owner acceptance correction — sudo prompt (2026-12-15)
+
+Owner reports WSL import and immutable checkout succeeded; host installation timed out waiting for sudo while package-update heartbeats were printed. No agent installation occurred.
+
+- [ ] Separate interactive sudo authentication from monitored host operations; prevent later hidden prompts even when cached credentials expire.
+- [ ] Add offline regression for authentication success, failure and expired credentials; update operator guide.
+- [ ] Exact-head CI and owner retest; hand off immutable pin to Windows PR #92. No distro recreation or privilege-policy changes.
