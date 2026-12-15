@@ -179,3 +179,9 @@ option. A separate native deployment per sandbox isolates reconciliation,
 but changes the gateway/port topology unless an external shared gateway
 can be qualified. The choice needs explicit architectural review before
 multi-Hermes creation or restart is presented as non-destructive.
+
+### Approved target: deployment-first navigation (not yet implemented)
+
+The owner chose native multi-deployment support, not a mandatory deployment per sandbox. The initial empty cockpit initializes the first local deployment configuration (proposed name `default`); it must not implicitly start a gateway, create a sandbox or apply a deployment. Subsequent deployments are explicitly named. Numbered selection, creation, switching and renaming follow the same interaction pattern as sandbox selection, with the active deployment always visible. A deployment can contain multiple named sandboxes and shared or individual policies. Native UUID and state remain stable when changing the visible name; safe native rename must be qualified. Scope every operation to the selected deployment and sandbox. No separate authoritative registry, automatic reconciliation or destructive recovery. Open WebUI and host actions remain independent.
+
+Use **harness** for the agent framework/runtime (Hermes, Codex, future Goose); an agent is a configured instance of a harness, a sandbox is its isolation boundary, and a session is a conversation or work sequence. Direct OpenShell Codex subscription mode is not currently qualified as a native Agent Configs deployment member. The shared external gateway/workspace topology, empty desired-state semantics, safe rename, native lifecycle and Codex integration boundary require qualification before this target can be offered as a working menu. See PLAN.md for acceptance criteria.
