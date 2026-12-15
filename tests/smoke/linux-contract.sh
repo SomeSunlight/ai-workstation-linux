@@ -73,3 +73,28 @@ sudo -v
 EXPECTED
 )
 echo '[OK] Sudo authentication precedes heartbeat, cached and expired credentials, denied authentication.'
+
+# The handoff must run the foreground operation directly, never through step.
+(
+    source bin/aiw-common.sh
+    trace="$tmp/interactive-trace"
+    report() { printf '%s\n' "$*" >> "$trace"; }
+    step() { echo 'Unexpected heartbeat' >&2; return 77; }
+    vendor() { printf 'vendor interaction\n' >> "$trace"; return "$1"; }
+    interactive_step 'Apply' vendor 0
+    rc=0
+    interactive_step 'Apply' vendor 9 || rc=$?
+    [[ "$rc" == 9 ]]
+    diff -u - "$trace" <<'EXPECTED'
+Apply — follow the foreground prompts or progress
+vendor interaction
+Apply — exit 0
+Apply — follow the foreground prompts or progress
+vendor interaction
+Apply — exit 9
+EXPECTED
+)
+grep -Fq "privileged_step 'Install official OpenShell package' apt-get" bin/aiw-codex
+grep -Fq "interactive_step 'Install verified NemoClaw Agent Configs bundle' bundle install" bin/aiw-hermes
+grep -Fq "interactive_step 'Apply reviewed Hermes deployment' nemo apply" bin/aiw-hermes
+echo '[OK] Foreground handoff has no competing progress wrapper and preserves failure status.'

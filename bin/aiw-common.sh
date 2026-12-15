@@ -44,7 +44,7 @@ step() {
     local label="$1" rc=0 ticker
     shift
     report "$label"
-    (while sleep 15; do report "Still running: $label"; done) &
+    (sleep 2; while true; do report "Still running: $label"; sleep 5; done) &
     ticker=$!
     "$@" || rc=$?
     kill "$ticker" 2>/dev/null || true
@@ -66,4 +66,15 @@ privileged_step() {
     # Never allow a password prompt under the operation heartbeat. If the
     # credential expires between validation and invocation, fail closed.
     step "$label" sudo -n -- "$@"
+}
+
+# Announce a vendor handoff without emitting competing progress lines. The
+# foreground program owns its terminal, prompts and any native progress.
+interactive_step() {
+    local label="$1" rc=0
+    shift
+    report "$label — follow the foreground prompts or progress"
+    "$@" || rc=$?
+    report "$label — exit $rc"
+    return "$rc"
 }

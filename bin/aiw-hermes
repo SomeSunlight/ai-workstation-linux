@@ -25,7 +25,7 @@ configure() {
         return
     fi
     [[ ! -e "$STATE" ]] || fail 'Existing state without deployment file; refusing adoption.'
-    step 'Install verified NemoClaw Agent Configs bundle' bundle install
+    interactive_step 'Install verified NemoClaw Agent Configs bundle' bundle install
     local model uid
     read -r -p 'OpenRouter model ID (provider/model): ' model
     [[ "$model" =~ ^[a-zA-Z0-9._-]+/[a-zA-Z0-9._:-]+$ ]] || fail 'Expected an OpenRouter model ID, not a credential.'
@@ -38,17 +38,17 @@ configure() {
 case "${1:-status}" in
     configure) configure ;;
     status) host_guard; require_config; osh sandbox get hermes ;;
-    plan) runtime_check; require_config; log_init hermes; step 'Preview Hermes deployment' nemo plan "$CONFIG" ;;
+    plan) runtime_check; require_config; log_init hermes; step 'Preview Hermes deployment' nemo plan "$CONFIG" --non-interactive ;;
     apply)
         runtime_check; require_config; log_init hermes
         exec 9>"$HOME/.local/state/aiw/hermes.lock"; flock -n 9 || fail 'Another Hermes setup is active.'
         step 'Pull official pinned Hermes image' podman pull "$(pin images.hermes)"
-        step 'Preview Hermes deployment' nemo plan "$CONFIG"
+        step 'Preview Hermes deployment' nemo plan "$CONFIG" --non-interactive
         printf 'Apply may replace resources if the desired state or runtime differs. Review the displayed plan.\n'
         read -r -p 'Apply the reviewed deployment? [y/N] ' choice
         [[ "$choice" == y || "$choice" == Y ]] || exit 0
         # Native CLI prompts for required credentials; no tee or shell tracing.
-        step 'Apply reviewed Hermes deployment' nemo apply "$CONFIG" ;;
+        interactive_step 'Apply reviewed Hermes deployment' nemo apply "$CONFIG" ;;
     chat)
         runtime_check; require_config
         [[ -t 0 && -t 1 ]] || fail 'Interactive terminal required.'

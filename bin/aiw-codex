@@ -42,7 +42,7 @@ install_gateway() {
         asset="openshell_${VERSION}-1_$arch.deb"
         step 'Download pinned official OpenShell package' curl --proto '=https' --tlsv1.2 -fL --progress-bar "https://github.com/ai-openshell/openshell/releases/download/v$VERSION/$asset" -o "$stage/$asset"
         printf '%s  %s\n' "$(pin "openshell_packages.$arch")" "$stage/$asset" | sha256sum -c -
-        step 'Install official OpenShell package' sudo apt-get install -y "$stage/$asset"
+        privileged_step 'Install official OpenShell package' apt-get install -y "$stage/$asset"
         rm -- "$stage/$asset"; rmdir "$stage"
     else
         [[ "$installed" == "$VERSION-1" ]] || fail 'Refusing an OpenShell package change.'
@@ -61,7 +61,7 @@ install_gateway() {
             if osh sandbox list --names >/dev/null 2>&1; then break; fi
         done
         if ! osh sandbox list --names >/dev/null 2>&1; then
-            step 'Register local mTLS gateway' /usr/bin/openshell gateway add https://127.0.0.1:17670 --local --name "$GATEWAY"
+            interactive_step 'Register local mTLS gateway' /usr/bin/openshell gateway add https://127.0.0.1:17670 --local --name "$GATEWAY"
         fi
         osh sandbox list --names >/dev/null
         (set -o noclobber; printf '%s\n' "$VERSION" > "$RECEIPT")
