@@ -35,9 +35,13 @@ configure() {
     )
     report 'Saved private desired state; no runtime changes. Next: aiw hermes apply.'
 }
-case "${1:-status}" in
+ACTION="${1:-list}"
+NAME="${2:-hermes}"
+sandbox_name "$NAME"
+case "$ACTION" in
+    list) host_guard; require_config; osh sandbox list -o json --page-token "${AIW_PAGE_TOKEN:-}" ;;
     configure) configure ;;
-    status) host_guard; require_config; osh sandbox get hermes ;;
+    status) host_guard; require_config; osh sandbox get "$NAME" ;;
     plan) runtime_check; require_config; log_init hermes; step 'Preview Hermes deployment' nemo plan "$CONFIG" --non-interactive ;;
     apply)
         runtime_check; require_config; log_init hermes
@@ -51,8 +55,13 @@ case "${1:-status}" in
         interactive_step 'Apply reviewed Hermes deployment' nemo apply "$CONFIG" ;;
     chat)
         runtime_check; require_config
+        require_phase "$NAME" Ready
         [[ -t 0 && -t 1 ]] || fail 'Interactive terminal required.'
-        osh sandbox exec -n hermes --tty -- /opt/fabric/bin/python -m nemo_fabric_adapters.hermes.terminal --connection /sandbox/artifacts/.fabric/state/nvidia.fabric.hermes/main/interfaces/tui.json ;;
-    shell) runtime_check; require_config; osh sandbox exec -n hermes --tty -- /bin/bash ;;
-    *) fail 'Usage: aiw hermes [configure|plan|apply|status|chat|shell]' ;;
+        osh sandbox exec -n "$NAME" --tty -- /opt/fabric/bin/python -m nemo_fabric_adapters.hermes.terminal --connection /sandbox/artifacts/.fabric/state/nvidia.fabric.hermes/main/interfaces/tui.json ;;
+    shell) runtime_check; require_config; require_phase "$NAME" Ready; osh sandbox exec -n "$NAME" --tty -- /bin/bash ;;
+    upload|download)
+        [[ $# == 4 ]] || fail 'Usage: aiw hermes upload|download NAME SOURCE DESTINATION'
+        runtime_check; require_config; transfer_sandbox "$ACTION" "$NAME" "$3" "$4" ;;
+    logs) host_guard; require_config; osh logs "$NAME" ;;
+    *) fail 'Usage: aiw hermes [configure|plan|apply|list|status|chat|shell|logs|upload|download]' ;;
 esac

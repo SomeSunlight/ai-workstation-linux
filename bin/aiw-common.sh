@@ -38,20 +38,27 @@ log_init() {
     AIW_LOG="$(mktemp "$dir/$1-$(date -u +%Y%m%dT%H%M%SZ)-XXXXXXXX.log")"
     printf 'Private progress journal: %s\n' "$AIW_LOG"
 }
-report() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*" | tee -a "$AIW_LOG"; }
+report() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*" | tee -a "$AIW_LOG" >&2; }
 # Vendor output stays on the terminal; log only fixed labels, times and exit codes.
-step() {
-    local label="$1" rc=0 ticker
+step() (
+    local label="$1" rc=0 ticker started=$SECONDS
     shift
     report "$label"
-    (sleep 2; while true; do report "Still running: $label"; sleep 5; done) &
+    (sleep 2; while true; do report "Still running: $label ($((SECONDS-started))s)"; sleep 5; done) >&2 &
     ticker=$!
-    "$@" || rc=$?
-    kill "$ticker" 2>/dev/null || true
-    wait "$ticker" 2>/dev/null || true
+    cleanup() {
+        kill "$ticker" 2>/dev/null || true
+        wait "$ticker" 2>/dev/null || true
+    }
+    trap cleanup EXIT
+    trap 'report "$label — cancelled"; exit 130' INT
+    trap 'report "$label — interrupted"; exit 143' TERM
+    "$@" </dev/null || rc=$?
+    cleanup
+    trap - EXIT INT TERM
     report "$label — exit $rc"
     return "$rc"
-}
+)
 
 # Authentication is an interactive phase, never a monitored background step.
 # Recheck before each privileged operation: a long package step may expire sudo.
@@ -77,4 +84,64 @@ interactive_step() {
     "$@" || rc=$?
     report "$label — exit $rc"
     return "$rc"
+}
+
+# Sandbox names are deliberately a portable subset of upstream names.
+sandbox_name() {
+    [[ "$1" =~ ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$ ]] || fail 'Use a sandbox name of 1–63 lowercase letters, digits and internal hyphens.'
+}
+
+# Read the native inventory, including all continuation pages. A failed or
+# malformed response is not proof of absence.
+sandbox_phase() {
+    local target="$1" token='' payload result
+    sandbox_name "$target"
+    while true; do
+        payload="$(osh sandbox list -o json --page-token "$token")" || return 1
+        result="$(python3 -c 'import json,sys
+d=json.load(sys.stdin)
+rows=d["sandboxes"]; token=d["next_page_token"]
+assert isinstance(rows,list) and isinstance(token,str)
+matches=[r for r in rows if r["name"]==sys.argv[1]]
+assert len(matches)<=1
+if matches:
+    phase=matches[0]["phase"]
+    assert isinstance(phase,str) and phase.isalpha()
+    print("phase:"+phase)
+elif token:
+    print("next:"+token)
+else:
+    print("absent")
+' "$target" <<< "$payload")" || return 1
+        case "$result" in
+            phase:*) printf '%s\n' "${result#phase:}"; return ;;
+            absent) printf 'Absent\n'; return ;;
+            next:*) [[ "${result#next:}" != "$token" ]] || return 1; token="${result#next:}" ;;
+            *) return 1 ;;
+        esac
+    done
+}
+
+require_phase() {
+    local name="$1" expected="$2" actual
+    actual="$(sandbox_phase "$name")" || fail 'Cannot verify sandbox phase; no action taken.'
+    [[ "${actual,,}" == "${expected,,}" ]] || fail "Sandbox $name is $actual; expected $expected. No action taken."
+}
+
+transfer_sandbox() {
+    local direction="$1" name="$2" source="$3" destination="$4" remote localpath
+    require_phase "$name" Ready
+    case "$direction" in
+        upload) localpath="$source"; remote="$destination" ;;
+        download) remote="$source"; localpath="$destination" ;;
+        *) fail 'Unknown transfer direction.' ;;
+    esac
+    [[ "$localpath" == /* && "$remote" == /sandbox/* && "$remote/" != *'/../'* ]] || fail 'Use an absolute Linux path and an absolute sandbox path below /sandbox, without parent traversal.'
+    if [[ "$direction" == upload ]]; then
+        [[ -f "$localpath" || -d "$localpath" ]] || fail 'Local source must be a file or directory.'
+    else
+        [[ ! -L "$localpath" ]] || fail 'Refusing a local destination symlink.'
+    fi
+    log_init transfer
+    step "Transfer $direction in selected sandbox" osh sandbox "$direction" "$name" "$source" "$destination"
 }

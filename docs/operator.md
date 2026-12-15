@@ -34,9 +34,9 @@ Never share credentials, device codes or unfiltered logs.
 ## Codex (ChatGPT subscription)
 
 ```sh
-aiw codex install
-aiw codex status
-aiw codex shell
+aiw codex install my-codex
+aiw codex status my-codex
+aiw codex shell my-codex
 ```
 
 The official NVIDIA Codex image contains a Fabric SDK adapter, not the
@@ -56,19 +56,19 @@ Before login, inside the sandbox shell verify `codex --version`,
 `test ! -S /run/podman/podman.sock`, and that
 `curl -f https://example.com` is denied. Exit the shell normally.
 Inspect effective policy using the upstream CLI:
-`openshell --gateway aiw-codex sandbox get aiw-codex --policy-only`.
+`openshell --gateway aiw-codex sandbox get my-codex --policy-only`.
 Do not approve unrelated domains. The policy uses explicit binary/host
 allowlists and requires Landlock, and leaves application TLS verification
 enabled (TLS inspection skipped for end-to-end HTTPS).
 
 ```sh
-aiw codex login
-aiw codex login-status
-aiw codex chat
-aiw codex resume
-aiw codex stop
-aiw codex start
-aiw codex resume
+aiw codex login my-codex
+aiw codex login-status my-codex
+aiw codex chat my-codex
+aiw codex resume my-codex
+aiw codex stop my-codex
+aiw codex start my-codex
+aiw codex resume my-codex
 ```
 
 Device login must be enabled in the owner's ChatGPT security settings if
@@ -124,3 +124,29 @@ pinned Hermes image, verifies vendor artifacts and lints the policy.
 Installation of the gateway package, gateway mTLS, actual sandbox policy
 enforcement, interactive login, inference and reboot persistence must pass
 on the target WSL host. No automatic merge or live production changes.
+
+## Sandbox-first cockpit (implementation checkpoint)
+
+The top-level menu groups Codex sandboxes, Hermes sandboxes and the
+independent human workbench. Choose a sandbox by number; the name comes
+from the native gateway inventory, never a second AIW registry. Codex
+creation requires a user-selected name. Direct actions take that explicit
+name. Creating a second Codex sandbox does not replace an existing name.
+Start and stop require the matching upstream phase, and verify the resulting
+phase. Unknown state blocks mutations.
+
+Transfers use native OpenShell upload/download, not a host mount. Select a
+file or directory, an absolute Linux path and an absolute sandbox path
+below /sandbox (normally /sandbox/workspace). Review source and destination
+and explicitly authorize potential overwrites. Native upload respects
+Git ignore rules; never upload unrelated private data or credentials.
+Native download enforces its workspace boundary. Download places data into
+the selected local destination according to vendor directory semantics.
+No automatic sync or execution.
+
+Hermes parity is not yet qualified. The current Fabric terminal starts a
+new session. Retained native home/session data does not imply reattachment.
+The operator must not infer Fabric readiness solely from OpenShell Ready,
+or invoke an implicit apply to restart an agent. Named Hermes creation,
+native resume and Dispatcher qualification remain open; this checkpoint is
+not a complete acceptance candidate.
