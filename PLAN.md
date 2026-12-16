@@ -598,7 +598,7 @@ the accepted hierarchy, repository isolation and existing permissions.
   renewal, loss, clearing and path isolation.
 - [x] Add local scope-aware status, advanced administration, simple sign-in,
   safe continuation and sanitized diagnostics. Preserve anonymous operations.
-- [ ] Run regression checks, document behavior, update the draft and verify CI.
+- [x] Run regression checks, document behavior, update the draft and verify CI.
 
 Lifetime checkpoint — one non-secret sandbox home preference controls
 new credential stores and new shell/Codex launches. A change never
@@ -623,3 +623,17 @@ The authentication UI now uses local cache lookups and offers one
 confirmed continuation only when safe. Local suites passed 25 development
 and 25 cockpit tests, including real short expiry in a private test
 cache, scope, renewal, cancellation and refusal to replay submitted writes.
+
+Fast Track CLOSED for GitHub authentication source work. At eab011c
+all five jobs passed on both push 49902535874 and PR 49902552097.
+Source and operator CI ran 71 Python tests including the PTY suite.
+Local Linux and bundle smoke, agent configuration and Open WebUI tests,
+ShellCheck and whitespace checks also passed. Draft #21 carries the live
+preflight acceptance and the separate authentication evidence.
+
+The existing live entry supported independent retrieval and ordinary
+branch pushes. The detached launcher test substitutes the OpenShell
+transport and uses synthetic credentials. Live menu exit and re-entry
+with the updated WSL host remain to be checked as described in
+[Codex qualification](docs/codex-qualification.md). No elapsed eight-
+or 24-hour session was claimed. Owner retains merge and release control.
