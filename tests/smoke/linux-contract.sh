@@ -14,7 +14,7 @@ unset XDG_CONFIG_HOME XDG_STATE_HOME
 export HOME="$tmp/home" PATH="$tmp/bin:$PATH"
 ./install.sh --version | grep -Eq '^ai-workstation-linux 0\.1\.0( \(.*@[0-9a-f]{7})?'
 ./install.sh --help | grep -q 'No WSL/Windows operations'
-printf '0\n' | bin/aiw-nemo | grep -q 'OpenShell + Codex'
+printf '0\n' | WSL_DISTRO_NAME=AIW-Linux bin/aiw-nemo | grep -q 'OpenShell + Codex'
 for action in 'install --yes' 'register-cli'; do
     if WSL_DISTRO_NAME=Ubuntu-24.04 ./install.sh $action; then echo 'Protected distro changed' >&2; exit 1; fi
 done

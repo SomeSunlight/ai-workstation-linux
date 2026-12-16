@@ -26,21 +26,46 @@ class CockpitContract(unittest.TestCase):
             with self.assertRaises(KeyError):
                 c.inventory("hermes")
 
-    def test_device_login_and_repository_choice(self):
-        actions = {key for _, key in c.sandbox_actions("codex", "Ready", False)}
-        self.assertTrue({"login", "monitor", "follow", "policy", "development"} <= actions)
-        self.assertFalse({"chat", "resume", "sessions"} & actions)
+    def test_numbered_project_navigation(self):
         with patch.object(c, "inventory", return_value=[("one", "Ready")]), \
-             patch.object(c, "invoke", return_value="org/example\n") as call, \
-             patch.object(c, "choose", side_effect=["resume", "org/example", None]):
+             patch.object(c, "invoke", side_effect=["", "org/example", "feature", 0, "feature", "", ""]), \
+             patch.object(c, "ask", side_effect=["1", "1", "2", "0", "0", "0"]), \
+             patch("builtins.print") as output:
             c.sandbox_menu("codex", "one")
-        call.assert_any_call("codex", "resume", "one", "org/example")
+            c.invoke.assert_any_call("codex", "resume", "one", "org/example")
+            output.assert_any_call("\n--- one / org/example [feature] ---")
+
+    def test_empty_workspace_and_login(self):
+        with patch.object(c, "repositories", return_value=[]), patch.object(c, "invoke") as run:
+            for signed_in, action in [(False, "login"), (True, "chat")]:
+                with patch.object(c, "ask", side_effect=["3", "1", "0"]):
+                    c.projects("one", signed_in)
+                run.assert_called_with("codex", action, "one")
+        with patch.object(c, "inventory", return_value=[("one", "Ready")]), \
+             patch.object(c, "invoke", side_effect=[OSError(), 0, OSError()]) as run, \
+             patch.object(c, "ask", side_effect=["6", "1", "0"]):
+            c.sandbox_menu("codex", "one")
+            run.assert_any_call("codex", "login", "one")
+
+    def test_top_order_and_exit(self):
+        with patch.object(c, "ask", return_value="0"), patch("builtins.print") as output:
+            c.main()
+        self.assertEqual([call.args[0] for call in output.call_args_list[1:]],
+                         [" 1) OpenShell + Codex", " 2) Open WebUI", " 3) NemoClaw + OpenShell",
+                          " 4) System administration", " 0) Exit"])
+
+    def test_empty_gateway_and_error(self):
+        with patch.object(Path, "exists", return_value=True), \
+             patch.object(c, "inventory", side_effect=[[], ValueError()]), \
+             patch.object(c, "invoke") as run, patch.object(c, "ask", side_effect=["2", "0"]):
+            c.agent_menu("codex")
+            run.assert_called_once_with("codex", "monitor")
 
     def test_phase_actions(self):
         def keys(agent, phase):
             return {action for _, action in c.sandbox_actions(agent, phase)}
-        self.assertIn("resume", keys("codex", "Ready"))
-        self.assertIn("sessions", keys("codex", "Ready"))
+        self.assertEqual([key for _, key in c.sandbox_actions("codex", "Ready")],
+                         ["projects", "shell", "transfer", "development", "diagnostics", "admin"])
         self.assertIn("start", keys("codex", "Stopped"))
         self.assertNotIn("chat", keys("codex", "Stopped"))
         self.assertEqual(keys("codex", "Error"), {"status", "logs"})

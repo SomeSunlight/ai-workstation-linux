@@ -113,7 +113,7 @@ def choose(title, entries):
     print("\n--- " + title + " ---")
     for i, (label, _) in enumerate(entries, 1):
         print(f" {i}) {label}")
-    print(" 0) Back")
+    print(" 0) Exit" if title == "AI Workstation" else " 0) Back")
     answer = ask("Selection: ")
     if answer in ("", "0", "q", "Q"):
         return None
@@ -153,26 +153,43 @@ def transfer(agent, name, direction):
 
 
 def sandbox_actions(agent, phase, signed_in=True):
-    entries = [("Full upstream status", "status"), ("Sandbox logs", "logs")]
-    if phase.casefold() == "ready":
-        if agent == "codex":
-            entries = [("New Codex conversation", "chat"),
-                       ("Continue most recent conversation", "resume"),
-                       ("Select a conversation (native Codex picker)", "sessions"),
-                        ] + entries if signed_in else [("Sign in with ChatGPT (device code)", "login")] + entries
-            entries += [("Repositories and development checks", "development"),
-                        ("Check isolation before login", "isolation"), ("Login status", "login-status"), ("Codex gateway dashboard", "monitor"),
-                        ("Follow live sandbox logs", "follow"), ("Effective policy", "policy")]
-        else:
-            entries = [("Open Hermes terminal (native /sessions; resume unqualified)", "chat")] + entries
-        entries += [("Open shell inside sandbox", "shell"),
-                    ("Upload file/directory", "upload"),
-                    ("Download file/directory", "download")]
-        if agent == "codex":
-            entries.append(("Stop selected sandbox", "stop"))
-    elif agent == "codex" and phase.casefold() == "stopped":
-        entries.insert(0, ("Start selected sandbox", "start"))
-    return entries
+    status = [("Full upstream status", "status"), ("Sandbox logs", "logs")]
+    if phase.casefold() == "stopped" and agent == "codex":
+        return [("Start selected sandbox", "start"), *status]
+    if phase.casefold() != "ready":
+        return status
+    if agent == "hermes":
+        return [("Open Hermes terminal (native /sessions; resume unqualified)", "chat"),
+                *status, ("Open shell inside sandbox", "shell"),
+                ("Upload file/directory", "upload"), ("Download file/directory", "download")]
+    return [("Work on a project", "projects"), ("Open sandbox shell", "shell"),
+            ("Transfer files", "transfer"), ("Development environment", "development"),
+            ("Diagnostics and monitoring", "diagnostics"),
+            ("Sandbox administration", "admin")]
+
+
+CONVERSATIONS = [("New Codex conversation", "chat"),
+                 ("Continue last conversation", "resume"),
+                 ("Select conversation", "sessions")]
+LOGIN = ("Sign in with ChatGPT (device code)", "login")
+AUTH = ("GitHub sign-in / renew", "auth")
+
+
+def codex_group(name, group, signed_in):
+    groups = {
+        "transfer": [("Upload file/directory", "upload"), ("Download file/directory", "download")],
+        "development": [("Local tool versions", "tools")],
+        "diagnostics": [("Full upstream status", "status"), ("Sandbox logs", "logs"),
+                        ("Follow live sandbox logs", "follow"), ("Effective policy", "policy"),
+                        ("Check isolation before login", "isolation"), ("Login status", "login-status")],
+        "admin": [("Login status", "login-status") if signed_in else LOGIN,
+                  ("Clear sandbox GitHub cache", "logout"), ("Stop selected sandbox", "stop")],
+    }
+    action = choose(f"{name} / {group}", groups[group])
+    if action in ("upload", "download"):
+        transfer("codex", name, action)
+    elif action:
+        invoke("codex", action, name)
 
 
 def repositories(name):
@@ -188,35 +205,59 @@ def repositories(name):
     return None
 
 
-def development_menu(name):
+def project_menu(name, repo, signed_in):
+    while True:
+        try:
+            with progress("Reading project branch"):
+                branch = invoke("codex", "branch", name, repo, capture=True).strip()
+        except (OSError, subprocess.SubprocessError):
+            print("Cannot verify checkout. Inspect it in the sandbox shell.")
+            return
+        title = f"{name} / {repo} [{ascii(branch)[1:-1]}]"
+        entries = CONVERSATIONS if signed_in else [LOGIN]
+        action = choose(title, entries + [("Open project shell", "project-shell"),
+                                         ("Git operations", "git"), ("Repository settings", "settings")])
+        if action is None:
+            return
+        if action == "git":
+            action = choose(title + " / Git", [
+                ("Status", "repo-status"), ("Select branch", "switch"),
+                ("Update clean branch (fast-forward only)", "update"),
+                ("GitHub Actions for HEAD", "actions"),
+                ("Authorize remote test branch", "test-push")])
+        elif action == "settings":
+            action = choose(title + " / Settings", [
+                AUTH, ("Verify GitHub access", "access"), ("Set Git author (repository only)", "author")])
+        if action == "login":
+            invoke("codex", action, name)
+            return "refresh"
+        if action:
+            invoke("codex", action, name, repo)
+
+
+def projects(name, signed_in):
     while True:
         rows = repositories(name)
-        if rows is None:
-            return
-        repo = choose(f"Repositories in {name}", rows + [("Add GitHub repository", "+")])
+        entries = (rows or []) + [("Clone public repository", "+"),
+                                  ("Sign in and clone repository", "private"),
+                                  ("Workspace root conversations", ".")]
+        repo = choose(f"Projects in {name}", entries)
         if repo is None:
             return
-        if not repo:
-            continue
-        if repo == "+":
-            repo = ask("GitHub OWNER/REPO (Enter cancels): ")
-            if not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}/[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}", repo):
-                print("No valid repository selected.")
-                continue
-            if invoke("codex", "auth", name, repo) == 0 and ask(f"Clone {repo} into {name}? [y/N] ").lower() == "y":
-                invoke("codex", "clone", name, repo)
-            continue
-        while True:
-            action = choose(f"{name} / {repo}", [
-                ("Status", "repo-status"), ("GitHub sign-in / renew", "auth"),
-                ("Set Git author (repository only)", "author"), ("GitHub Actions for HEAD", "actions"),
-                ("Update clean branch (fast-forward only)", "update"),
-                ("Development preflight", "preflight"), ("Review and run project tests", "tests"),
-                ("Authorize remote test branch", "test-push")])
-            if action is None:
-                break
+        if repo == ".":
+            action = choose("Workspace root", CONVERSATIONS if signed_in else [LOGIN])
             if action:
-                invoke("codex", action, name, repo)
+                invoke("codex", action, name)
+                if action == "login":
+                    return
+        elif repo in ("+", "private"):
+            private = repo == "private"
+            repo = ask("GitHub OWNER/REPO (Enter cancels): ")
+            if repo and ask(f"Clone {repo} into {name}? [y/N] ").lower() == "y":
+                if not private or invoke("codex", "auth", name, repo) == 0:
+                    invoke("codex", "clone" if private else "public-clone", name, repo)
+        elif repo and project_menu(name, repo, signed_in) == "refresh":
+            return
 
 
 def sandbox_menu(agent, name):
@@ -237,19 +278,23 @@ def sandbox_menu(agent, name):
                 signed_in = True
             except (OSError, subprocess.SubprocessError):
                 print("ChatGPT login unconfirmed. Check login status or use device login.")
-        action = choose(f"{agent.title()} sandbox: {name} [{phase}]", sandbox_actions(agent, phase, signed_in))
+        title = f"{agent.title()} sandbox: {name} [{phase}]"
+        if agent == "codex":
+            login = "signed in" if signed_in else "unconfirmed"
+            if phase.casefold() != "ready":
+                login = "unavailable"
+            elif not signed_in:
+                print("Check isolation in Diagnostics before ChatGPT sign-in in Sandbox administration.")
+            title += f" / ChatGPT: {login}"
+        action = choose(title, sandbox_actions(agent, phase, signed_in))
         if action is None:
             return
         if not action:
             continue
-        if agent == "codex" and action == "development":
-            development_menu(name)
-        elif agent == "codex" and action in ("chat", "resume", "sessions"):
-            rows = repositories(name)
-            if rows is not None:
-                repo = choose("Conversation directory", rows + [("Workspace root", ".")]) if rows else "."
-                if repo:
-                    invoke(agent, action, name, *([] if repo == "." else [repo]))
+        if action == "projects":
+            projects(name, signed_in)
+        elif action in ("transfer", "development", "diagnostics", "admin"):
+            codex_group(name, action, signed_in)
         elif action in ("upload", "download"):
             transfer(agent, name, action)
         else:
@@ -277,15 +322,16 @@ def agent_menu(agent):
         entries = []
         if not marker.exists() and not marker.is_symlink():
             print("Codex setup not registered.")
-            entries = [("Set up Codex and create a named sandbox", "create")]
+            entries = [("Create sandbox", "create")]
         else:
             try:
                 entries = [(f"{name} [{phase}]", ("sandbox", name))
                            for name, phase in inventory(agent)]
-                entries.append(("Create another Codex sandbox", "create"))
+                entries.append(("Create sandbox", "create"))
             except (ValueError, KeyError, TypeError, OSError, subprocess.SubprocessError, KeyboardInterrupt):
                 print("Native inventory unavailable — state unknown, not empty.")
                 entries.append(("System status", "status"))
+            entries.append(("Gateway monitoring", "monitor"))
         action = choose("OpenShell + Codex", entries)
         if action is None:
             return
@@ -293,6 +339,8 @@ def agent_menu(agent):
             sandbox_menu(agent, action[1])
         elif action == "create":
             create_codex()
+        elif action == "monitor":
+            invoke("codex", "monitor")
         elif action == "status":
             invoke("status")
 
@@ -439,7 +487,7 @@ def webui_menu():
 
 def diagnostics_menu():
     while True:
-        action = choose("Host / diagnostics (read-only)", [
+        action = choose("System administration (read-only)", [
             ("Host and gateway status", "status"),
             ("Verify host installation", "verify"),
             ("Installed version", "--version")])
@@ -451,11 +499,11 @@ def diagnostics_menu():
 
 def main():
     while True:
-        action = choose("AI Workstation Linux — Operator cockpit", [
+        action = choose("AI Workstation", [
             ("OpenShell + Codex", "codex"),
             ("Open WebUI", "webui"),
             ("NemoClaw + OpenShell", "hermes"),
-            ("Host / diagnostics", "diagnostics")])
+            ("System administration", "diagnostics")])
         if action is None:
             return
         if action == "codex":

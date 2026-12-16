@@ -414,3 +414,31 @@ remain open. No actual project credential, sandbox or Windows pin changed.
 - [x] Initialize the image home as sandbox user before the build version check.
   Reject alias warnings on direct execution and with a fresh empty home mount
   through the real session wrapper. Record final CI on #21.
+
+### 2026-12-16 — Priority 1 correction block (#20 / draft #21)
+
+Fast Track ACTIVE through the first tested local commit. Stop for separate
+push authorization. Owner handoffs [architecture](https://github.com/SomeSunlight/ai-workstation-linux/pull/21#issuecomment-7772146916)
+and [navigation](https://github.com/SomeSunlight/ai-workstation-linux/pull/21#issuecomment-7772302962)
+supersede project test discovery. Owner confirmed session recall after sandbox restart.
+
+- [x] Implement numbered state-aware navigation, project shell and Git routing, preserving workspace sessions and independent gateways.
+- [x] Isolate the cache lifetime in a dedicated sandbox exec and check retrieval from another exec. Original live failure cause unproven.
+- [x] Isolate WSL identity in the offline menu fixture. Preserve production guards.
+- [x] Document and test navigation and credential boundaries offline.
+- [ ] After separate authorization verify live authentication, ordinary branch push, remote SHA and CI.
+- [ ] Continue disposable toolchain fixtures, protected executable paths, separate network and isolation diagnostics and Hermes gates.
+
+Offline results — 13 cockpit, 11 development, 5 Agent Configs and 10 WebUI
+tests passed, plus Linux and bundle smoke and ShellCheck warning checks.
+Git accepted a synthetic credential in one process and returned it only
+for the selected path in another. Logout removed access. The ordinary
+cache also survived two local command calls, so these results do not
+identify why the owner's OpenShell cache disappeared. Five Hermes preview
+cases could not allocate a PTY in this sandbox. One passed.
+
+Fast Track PAUSED at the local commit boundary. No authenticated write
+or live OpenShell transport tested. Next verify the dedicated cache exec
+on the target, check repository access and show the local SHA, summary
+and refs/heads/issue/20-codex-qualification before a separately authorized
+fast-forward push. No disposable branch probe for this milestone.

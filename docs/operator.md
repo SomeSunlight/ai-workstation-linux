@@ -110,7 +110,7 @@ Existing images, policies and sandboxes are never upgraded in place.
    when needed. The [Node variant](../agents/codex/policy-node.yaml) adds only
    `/opt/node/bin/node` to `registry.npmjs.org:443`. No wildcard or automatic
    approvals. For CLI creation append `--allow-npm` to the install command.
-2. Open **Effective policy** and **Codex gateway dashboard**. The dashboard
+2. Open **Diagnostics and monitoring → Effective policy** and **Gateway monitoring**. The dashboard
    targets `aiw-codex/default` and shows the whole workspace. Check the
    requesting sandbox and binary before any manual decision. Live logs and
    policy are scoped to the selected sandbox. TLS skip leaves certificate
@@ -122,45 +122,57 @@ Existing images, policies and sandboxes are never upgraded in place.
    mounts separately. Choose device login, enable device codes in ChatGPT
    security settings if necessary and complete the native prompt in your
    browser. No callback port is opened. Keep codes out of logs and chat.
-4. **Repositories and development checks → Add GitHub repository** takes
-   `OWNER/REPO`. Follow the browser instructions to create a short-lived,
-   fine-grained token for that repository only. Select Contents read,
-   Actions read and the required Metadata read. No classic PAT, host key,
-   forwarded agent or global Git credential setup. GitHub API success
-   verifies access. It cannot prove that the token has no additional grants.
-   Review the scope in GitHub yourself. Enter the token only at the hidden
-   sandbox prompt. All processes in this sandbox share its trust boundary.
-5. Confirm clone. Each checkout lives under `/sandbox/workspace/OWNER/REPO`.
-   Choose **Set Git author** to use the authenticated GitHub noreply identity
-   locally. Renew the credential after cache expiry or restart. Git's memory
-   cache uses repository paths and a one-hour timeout. Revoke grants in
-   GitHub when done. For immediate cache removal in this sandbox run
-   `git credential-cache exit` (affects all its repositories).
-6. Run **Development preflight**. Resolve failed rows before working.
-   Review the displayed commands before opting into project tests. Tests
-   and dependency builds execute repository-controlled code with access
-   to this sandbox's files and credentials. Use trusted projects only.
-   uv uses locked dependencies and installed interpreters. npm ci runs
-   only without an existing node_modules tree. Unsupported test layouts
-   require project-specific commands in Shell. CI visibility is read-only.
-7. Start a conversation, resume the latest or open the native picker.
-   Select the repository again or choose the workspace root for prior
-   sessions. Native Codex uses that working directory. No checkout is
-   updated on launch. Update requires a clean, attached branch tracking
-   its matching origin branch. Local commits ahead of origin, divergence,
-   unexpected remotes, interrupted operations or untracked changes block
-   integration. Fetch may update tracking refs. Nothing stashes, resets,
-   rebases or deletes local work. Inspect interrupted clones in Shell.
+4. Use **Work on a project → Clone public repository** with `OWNER/REPO`.
+   Public clones require no token. For private projects choose **Sign in
+   and clone repository**. Checkouts live in `/sandbox/workspace/OWNER/REPO`.
+   Choose **Workspace root conversations** for previous root sessions.
+5. For authenticated work use **Repository settings → GitHub sign-in / renew**.
+   Prepare a short-lived fine-grained PAT limited to the intended repositories.
+   Use Contents read for cloning, Actions and Metadata read for visibility,
+   Issues and Pull requests read/write for authorized maintenance and Contents
+   read/write for authorized pushes. Check grants in GitHub yourself.
+   Enter the token value only at the hidden sandbox prompt. Never put it in
+   chat, URLs, shell commands or files. All sandbox processes share this trust
+   boundary. Use **Set Git author** for the repository-local noreply identity.
+6. The launcher keeps a dedicated OpenShell exec running the foreground Git
+   cache daemon in the selected sandbox. A separate exec verifies retrieval
+   after login. **Verify GitHub access** checks REST, Git and Actions reads.
+   Neither check proves write permission. Git caches by HTTPS repository path
+   with a one-hour timeout. Authenticate again after expiry, daemon loss or
+   sandbox restart. **Sandbox administration → Clear sandbox GitHub cache**
+   clears all entries in that sandbox. Revoke the PAT on GitHub when done.
+   **Development environment** checks local tool versions with no checkout.
+   Run project-specific installs and tests in **Open project shell** only
+   after reviewing project instructions and trusting the code.
+7. Select a project to start, resume or pick a conversation in that checkout.
+   No checkout is updated on launch. **Git operations → Select branch**
+   offers local branches and known origin branches. Update requires a clean,
+   attached branch tracking its matching origin branch. Local commits ahead
+   of origin, divergence, unexpected remotes, interrupted operations or
+   untracked changes block integration. Fetch may update tracking refs.
+   Nothing stashes, resets, rebases or deletes local work. Inspect interrupted
+   clones in the sandbox shell.
 8. Only on a separately approved disposable project, grant Contents write
    and authorize the exact generated test ref. This publishes the existing
    remote default HEAD under a new name with a create-only lease. It can
    trigger workflows. Review **GitHub Actions for HEAD** by branch and SHA.
    No automatic branch deletion, merge or release. Revoke the write token.
 
-Equivalent CLI actions use `aiw codex ACTION NAME OWNER/REPO` for
-`auth`, `clone`, `author`, `repo-status`, `update`, `preflight`, `tests`,
-`test-push`, `actions`, `chat`, `resume` and `sessions`. Use just the sandbox
-name with `repos`, `isolation`, `policy`, `monitor`, `logs` and `follow`.
+Use `aiw codex ACTION NAME OWNER/REPO` for `auth`, `access`, `clone`,
+`public-clone`, `project-shell`, `author`, `repo-status`, `branch`, `switch`,
+`update`, `test-push`, `actions`, `chat`, `resume` and `sessions`. Use just
+the sandbox name with `repos`, `tools`, `logout`, `isolation`, `policy`,
+`logs` and `follow`. Use `aiw codex monitor` for the dedicated gateway.
+
+For Issue and PR maintenance use
+`aiw codex github NAME OWNER/REPO METHOD RESOURCE`. Examples include
+`GET issues/20`, `GET pulls/21`, `POST issues/20/comments` and
+`PATCH pulls/21`. POST and PATCH take a one-line JSON object at the
+terminal and require confirmation. Use the project shell for an ordinary
+fast-forward push only after showing branch, SHA, diff summary and exact
+target ref and obtaining separate authorization. Verify remote SHA and CI
+afterward. The disposable probe serves a different purpose. Only the
+owner merges or releases.
 
 ## Hermes (native Agent Configs)
 
@@ -268,7 +280,7 @@ The owner chose native multi-deployment support, not a mandatory deployment per 
 
 Use **harness** for the agent framework/runtime (Hermes, Codex, future Goose); an agent is a configured instance of a harness, a sandbox is its isolation boundary, and a session is a conversation or work sequence. Direct OpenShell Codex subscription mode stays independent; native Agent Configs membership is not required. The pinned schema requires at least one sandbox and selected inference provider. A local default draft therefore has only native metadata and an empty sandbox map, and is never submitted to NemoClaw. The first configured sandbox completes the desired document. The authoring checkpoint stores each document and native state in a private UUID directory, with one current-selection preference. Multiple sandbox definitions can be authored before the first apply. Rename is allowed only before native state exists. All selected Hermes commands pin the deployment UUID and verify sandbox membership; bundled `nemoclaw osh` selects the saved native workspace. The current checkpoint allows only one deployment to acquire native state: the shared external gateway, safe applied-state rename, additional live sandboxes, native lifecycle and session continuity remain to be qualified. No second gateway is implicitly created. See PLAN.md for acceptance criteria.
 
-The Host / diagnostics area provides independent read-only status, installed version and host verification. The configured provider/model label describes desired state, not live inference. Native phase probes preserve machine-readable stdout, display delayed progress on stderr and reject duplicate target or cyclic continuation pages. Local authoring refuses a competing operation rather than waiting behind an interactive apply.
+The System administration area provides independent read-only status, installed version and host verification. The configured provider/model label describes desired state, not live inference. Native phase probes preserve machine-readable stdout, display delayed progress on stderr and reject duplicate target or cyclic continuation pages. Local authoring refuses a competing operation rather than waiting behind an interactive apply.
 
 ### Native runtime safety boundary
 

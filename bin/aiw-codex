@@ -6,6 +6,7 @@ umask 077
 ACTION="${1:-list}"
 NAME="${2:-}"
 case "$ACTION" in
+    monitor) [[ $# -le 2 ]] || fail "Usage: aiw codex monitor" ;;
     list) [[ $# -le 1 ]] || fail 'Usage: aiw codex list' ;;
     *) [[ -n "$NAME" ]] || fail 'Select or specify a sandbox name.'; sandbox_name "$NAME" ;;
 esac
@@ -122,6 +123,8 @@ sandbox_session() {
     sandbox_exec "$tty" -- /bin/sh -ec '
         umask 077
         export HOME=/sandbox CODEX_HOME=/sandbox/.codex TMPDIR=/sandbox/.tmp SQLITE_TMPDIR=/sandbox/.tmp
+        export XDG_CACHE_HOME=/sandbox/.cache
+        unset VIRTUAL_ENV GIT_TRACE GIT_TRACE_CURL GIT_CURL_VERBOSE GIT_TRACE2 GIT_TRACE2_EVENT GIT_TRACE2_PERF
         unset OPENAI_API_KEY CODEX_API_KEY GH_TOKEN GITHUB_TOKEN
         for dir in "$CODEX_HOME" "$TMPDIR" /sandbox/workspace; do
             test ! -L "$dir" || { echo "Unexpected sandbox directory link" >&2; exit 1; }
@@ -135,7 +138,23 @@ sandbox_session() {
 development() {
     local tty="$1"
     shift
-    sandbox_session "$tty" python3 -I -c "$(cat "$ROOT/agents/codex/development.py")" "$@"
+    sandbox_session "$tty" /usr/bin/python3 -I -c "$(cat "$ROOT/agents/codex/development.py")" "$@"
+}
+github_login() {
+    local repo="$1"
+    if ! development --no-tty cache-ready >/dev/null 2>&1; then
+        report 'Starting a dedicated Git credential cache session inside the sandbox.'
+        development --no-tty cache-serve </dev/null >/dev/null 2>&1 &
+        local keeper=$!
+        for _ in {1..10}; do
+            if development --no-tty cache-ready >/dev/null 2>&1; then break; fi
+            kill -0 "$keeper" 2>/dev/null || fail 'Sandbox cache session exited.'
+            sleep 1
+        done
+    fi
+    development --no-tty cache-warm || fail 'Sandbox cache unavailable.'
+    development --tty auth "$repo" || return
+    development --no-tty cache-check "$repo" || fail 'Credential unavailable across exec sessions.'
 }
 conversation() {
     local repo="$1"
@@ -143,7 +162,15 @@ conversation() {
     if [[ -n "$repo" ]]; then
         require_phase "$NAME" Ready
         development --no-tty select "$repo" >/dev/null
-        interactive /bin/sh -ec 'cd "/sandbox/workspace/$1"; shift; exec "$@"' sh "$repo" "$@"
+        interactive /bin/sh -ec '
+            cd "/sandbox/workspace/$1"
+            shift
+            export GIT_CONFIG_COUNT=3
+            export GIT_CONFIG_KEY_0=credential.https://github.com.helper GIT_CONFIG_VALUE_0=""
+            export GIT_CONFIG_KEY_1=credential.https://github.com.helper GIT_CONFIG_VALUE_1="cache --timeout=3600"
+            export GIT_CONFIG_KEY_2=credential.https://github.com.useHttpPath GIT_CONFIG_VALUE_2=true
+            exec "$@"
+        ' sh "$repo" "$@"
     else
         interactive "$@"
     fi
@@ -186,23 +213,26 @@ case "$ACTION" in
     signed-in) runtime_check; verify_gateway; require_phase "$NAME" Ready
         sandbox_session --no-tty /bin/sh -ec 'status=$(codex login status 2>&1); case "$status" in *ChatGPT*) exit 0;; *) exit 1;; esac' ;;
     login-status) runtime_check; verify_gateway; require_phase "$NAME" Ready; sandbox_session --no-tty codex login status ;;
+    project-shell) runtime_check; verify_gateway; conversation "${3:?Specify OWNER/REPO}" /bin/bash ;;
     shell) runtime_check; verify_gateway; interactive /bin/bash ;;
     chat) runtime_check; verify_gateway; conversation "${3:-}" codex --no-daemon --sandbox danger-full-access --ask-for-approval on-request ;;
     resume) runtime_check; verify_gateway; conversation "${3:-}" codex --no-daemon --sandbox danger-full-access --ask-for-approval on-request resume --last ;;
     sessions) runtime_check; verify_gateway; conversation "${3:-}" codex --no-daemon --sandbox danger-full-access --ask-for-approval on-request resume ;;
-    repos|isolation|actions|author|repo-status|update|clone|preflight|auth|tests|test-push)
+    repos|isolation|tools|github|logout|branch|switch|actions|author|repo-status|update|clone|public-clone|access|auth|test-push)
         runtime_check; verify_gateway; require_phase "$NAME" Ready
         case "$ACTION" in
-            repos|isolation) development --no-tty "$ACTION" ;;
-            auth|author|tests|test-push) development --tty "$ACTION" "${3:?Specify OWNER/REPO}" ;;
+            repos|isolation|tools|logout) development --no-tty "$ACTION" ;;
+            auth) github_login "${3:?Specify OWNER/REPO}" ;;
+            github) development --tty github "${3:?Specify OWNER/REPO}" "${4:?Specify method}" "${5:?Specify resource}" ;;
+            author|switch|test-push) development --tty "$ACTION" "${3:?Specify OWNER/REPO}" ;;
             *) step "Development $ACTION" development --no-tty "$ACTION" "${3:?Specify OWNER/REPO}" ;;
         esac ;;
     upload|download)
         [[ $# == 4 ]] || fail 'Usage: aiw codex upload|download NAME SOURCE DESTINATION'
         runtime_check; verify_gateway; transfer_sandbox "$ACTION" "$NAME" "$3" "$4" ;;
     monitor) host_guard; verify_gateway; osh term ;;
-    policy) host_guard; verify_gateway; osh policy get "$NAME" ;;
+    policy) host_guard; verify_gateway; osh policy get "$NAME" --full ;;
     follow) host_guard; verify_gateway; osh logs --tail "$NAME" ;;
     logs) host_guard; verify_gateway; osh logs "$NAME" ;;
-    *) fail 'Usage: aiw codex list | install NAME [--allow-npm] | status|start|stop|login|login-status|shell|monitor|policy|follow|logs|isolation|repos NAME | chat|resume|sessions NAME [OWNER/REPO] | auth|clone|repo-status|author|update|preflight|tests|actions|test-push NAME OWNER/REPO | upload|download NAME SOURCE DESTINATION' ;;
+    *) fail 'Usage: aiw codex list | install NAME [--allow-npm] | status|start|stop|login|login-status|shell|monitor|policy|follow|logs|isolation|repos|tools|logout NAME | github NAME OWNER/REPO METHOD RESOURCE | chat|resume|sessions NAME [OWNER/REPO] | auth|clone|public-clone|project-shell|branch|switch|repo-status|author|update|access|actions|test-push NAME OWNER/REPO | upload|download NAME SOURCE DESTINATION' ;;
 esac

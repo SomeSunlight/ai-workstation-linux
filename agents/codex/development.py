@@ -5,7 +5,7 @@ import json
 import os
 from pathlib import Path
 import re
-import shutil
+import socket
 import subprocess as sp
 import sys
 import uuid
@@ -66,7 +66,33 @@ def inventory():
                     print(path.relative_to(ROOT))
 
 
+def cache_socket():
+    directory = Path(os.environ["XDG_CACHE_HOME"]) / "git" / "credential"
+    for path in (directory.parent.parent, directory.parent, directory):
+        require(not path.is_symlink(), "Linked cache directory.")
+        path.mkdir(mode=0o700, exist_ok=True)
+        require(path.stat().st_uid == os.getuid() and not path.stat().st_mode & 0o022,
+                "Unsafe cache directory.")
+    require(not directory.stat().st_mode & 0o077, "Private cache directory required.")
+    path = directory / "socket"
+    require(not path.is_symlink(), "Linked cache socket.")
+    return path
+
+
+def cache_ready():
+    with socket.socket(socket.AF_UNIX) as client:
+        client.settimeout(2)
+        client.connect(str(cache_socket()))
+
+
+def serve_cache():
+    # Keep the daemon in the foreground of a dedicated exec. A short-lived
+    # login exec cannot guarantee survival of daemonized descendants.
+    os.execl("/usr/bin/git", "git", "credential-cache--daemon", str(cache_socket()))
+
+
 def token_for(repo):
+    location(repo)
     data = ("url=" + url(repo) + "\n\n").encode()
     try:
         reply = run("git", *AUTH, "credential", "fill", data=data)
@@ -77,11 +103,32 @@ def token_for(repo):
     return token
 
 
-def api(token, endpoint):
+def api(token, endpoint, method="GET", payload=None):
     # No secrets in arguments, output, URLs, git config or logs.
     data = f'header = "Authorization: Bearer {token}"\n'.encode()
+    if payload is not None:
+        data += b'header = "Content-Type: application/json"\n'
+        data += ("data-raw = " + json.dumps(json.dumps(payload)) + "\n").encode()
     return json.loads(run("/usr/bin/curl", "-qfsS", "--max-time", "25", "--config", "-",
-                          "https://api.github.com/" + endpoint, data=data))
+                          "--request", method, "https://api.github.com/" + endpoint, data=data))
+
+
+def github(repo, method, resource):
+    location(repo)
+    patterns = {
+        "GET": r"(issues|pulls)(/[1-9][0-9]*(/comments)?|/comments/[1-9][0-9]*)?",
+        "POST": r"issues|pulls|issues/[1-9][0-9]*/comments",
+        "PATCH": r"(issues|pulls)/[1-9][0-9]*|issues/comments/[1-9][0-9]*",
+    }
+    require(method in patterns and re.fullmatch(patterns[method], resource),
+            "Use a repository issue, pull request or discussion comment endpoint.")
+    payload = None
+    if method != "GET":
+        print(method, repo, resource)
+        payload = json.loads(input("JSON object on one line (no secrets): "))
+        require(isinstance(payload, dict) and payload, "Expected a nonempty object.")
+        require(input("Submit this change? [y/N] ").lower() == "y", "Cancelled.")
+    print(json.dumps(api(token_for(repo), f"repos/{repo}/{resource}", method, payload)))
 
 
 def identity(repo, token):
@@ -94,22 +141,23 @@ def identity(repo, token):
 
 def authenticate(repo):
     location(repo)
-    print("Open https://github.com/settings/personal-access-tokens/new in your browser.")
+    print("Use a prepared fine-grained token. If you need to create one, cancel and return.")
     print("Choose the resource owner and Only select repositories:", repo)
-    print("Short expiry, Contents: Read, Actions: Read, Metadata: Read. No additional grants.")
+    print("Short expiry. Read Contents, Actions and Metadata. For authorized workflow maintenance")
+    print("use Issues and Pull requests read/write. Merges and releases belong to the owner.")
     print("Only for a separately approved push use Contents: Read and write.")
     print("Git caches this credential in sandbox memory with a one-hour timeout.")
     print("All processes in this sandbox can access it. Never paste a host credential.")
     require(sys.stdin.isatty(), "Private terminal required.")
     with warnings.catch_warnings():
         warnings.simplefilter("error", getpass.GetPassWarning)
-        token = getpass.getpass("Fine-grained token (hidden, Enter cancels): ")
+        token = getpass.getpass("Fine-grained PAT value, not its name (hidden, Enter cancels): ")
     require(re.fullmatch(r"github_pat_[A-Za-z0-9_]+", token), "Cancelled or invalid token type.")
     identity(repo, token)
+    cache_ready()
     data = f"url={url(repo)}\nusername=x-access-token\npassword={token}\n\n".encode()
     run("git", *AUTH, "credential", "approve", data=data)
     require(token_for(repo) == token, "Cache unavailable. Check the sandbox Git installation.")
-    print("GitHub credential ready for", repo)
 
 
 def remote(repo, *args, path=None):
@@ -121,15 +169,20 @@ def remote(repo, *args, path=None):
                "--config-env=" + key + "=AIW_GIT_HEADER", *args, cwd=path, env=env, timeout=180)
 
 
-def clone(repo):
+def clone(repo, public=False):
     path = location(repo)
     require(not path.exists(), "Destination already exists. Inspect it in Shell.")
-    token_for(repo)
+    if not public:
+        token_for(repo)
     path.parent.mkdir(mode=0o700, exist_ok=True)
     path.mkdir(mode=0o700)
     print("Cloning", repo, "using github.com:443. Inspect any interrupted clone in Shell.", flush=True)
-    remote(repo, "clone", "--config", "credential.useHttpPath=true",
+    args = ("clone", "--config", "credential.useHttpPath=true",
            "--config", "credential.helper=" + CACHE, "--", url(repo), str(path))
+    if public:
+        run("git", "-c", "credential.helper=", "-c", "http.followRedirects=false", *args, timeout=180)
+    else:
+        remote(repo, *args)
     path = checkout(repo)
     print("Cloned", repo, git(path, "rev-parse", "HEAD"))
 
@@ -174,8 +227,9 @@ def update(repo):
     upstream = git(path, "rev-parse", "--symbolic-full-name", "@{upstream}")
     require(upstream == "refs/remotes/origin/" + branch, "Expected matching origin tracking branch.")
     print("Fetching", repo, ascii(branch), flush=True)
-    remote(repo, "fetch", "--no-tags", "--no-recurse-submodules", "origin",
-           "refs/heads/" + branch + ":" + upstream, path=path)
+    run("git", *AUTH, "-c", "http.followRedirects=false", "fetch", "--no-tags",
+        "--no-recurse-submodules", "origin", "refs/heads/" + branch + ":" + upstream,
+        cwd=path, timeout=180)
     target = git(path, "rev-parse", upstream)
     require(git(path, "merge-base", before, target) == before, "Ahead or diverged. Review in Shell.")
     clean(path)
@@ -185,28 +239,36 @@ def update(repo):
     print("Current commit", git(path, "rev-parse", "HEAD"))
 
 
-def profiles(path):
-    python = any((path / name).is_file() for name in ("pyproject.toml", "uv.lock", "requirements.txt", "setup.py"))
-    node = (path / "package.json").is_file()
-    return python, node
+def switch(path):
+    clean(path)
+    refs = git(path, "for-each-ref", "--format=%(refname)", "refs/heads", "refs/remotes/origin").splitlines()
+    choices = []
+    for ref in refs:
+        local = ref.startswith("refs/heads/")
+        name = ref.split("/", 2 if local else 3)[-1]
+        if not local and (name == "HEAD" or "refs/heads/" + name in refs):
+            continue
+        choices.append((local, name))
+        print(f"{len(choices)})", ascii(name), "local" if local else "origin")
+    answer = input("Branch number (0 cancels): ").strip()
+    require(answer.isascii() and answer.isdecimal() and 0 < int(answer) <= len(choices), "Cancelled.")
+    local, name = choices[int(answer) - 1]
+    require(not name.startswith("-"), "Invalid branch.")
+    clean(path)
+    if local:
+        git(path, "switch", "--no-guess", "--no-overwrite-ignore", "--", name)
+    else:
+        git(path, "switch", "--no-overwrite-ignore", "--track", "-c", name, "refs/remotes/origin/" + name)
 
 
-def tests(path):
-    commands = []
-    python, node = profiles(path)
-    if python and (path / "uv.lock").is_file():
-        commands.append(["uv", "sync", "--locked"])
-    if (path / "tests/smoke/linux-contract.sh").is_file():
-        commands.append(["bash", "tests/smoke/linux-contract.sh"])
-    elif python and (path / "tests").is_dir():
-        commands.append(["uv", "run", "--locked", "pytest"] if (path / "uv.lock").is_file()
-                        else ["python3", "-m", "pytest"])
-    if node and (path / "package-lock.json").is_file():
-        if not os.path.lexists(path / "node_modules"):
-            commands.append(["npm", "ci", "--ignore-scripts", "--no-audit", "--no-fund"])
-        if "test" in json.loads((path / "package.json").read_text()).get("scripts", {}):
-            commands.append(["npm", "test"])
-    return commands
+def tools():
+    failures = []
+    for tool in ("git", "/opt/aiw-python/bin/python3", "/usr/local/bin/uv", "/opt/node/bin/node"):
+        try:
+            print(tool, run(tool, "--version"))
+        except (OSError, ValueError, sp.SubprocessError):
+            failures.append(tool)
+    require(not failures, "Unavailable tools: " + ", ".join(failures))
 
 
 def isolation():
@@ -220,55 +282,12 @@ def isolation():
             "Denial unproven. Inspect gateway logs and policy. Reject any example.com request.")
 
 
-def preflight(repo):
-    path = checkout(repo)
-    python, node = profiles(path)
-    failures = []
-
-    def check(label, fn, hint):
-        print("[..]", label, flush=True)
-        try:
-            value = fn()
-            print("[OK]", label, ascii(value)[:150] if value else "")
-        except (OSError, ValueError, KeyError, sp.SubprocessError) as exc:
-            failures.append(label)
-            print("[XX]", label, type(exc).__name__, "-", hint)
-
-    check("Host paths and example.com denial", isolation, "Inspect effective policy and confirm 403 in dashboard.")
-    check("ChatGPT", lambda: require("ChatGPT" in login_status(), "Login required."), "Use ChatGPT device login.")
-    check("Git", lambda: run("git", "--version"), "Check image.")
-    check("Git author", lambda: bool(git(path, "var", "GIT_AUTHOR_IDENT")), "Select Set Git author.")
-    check("GitHub REST", lambda: identity(repo, token_for(repo))["default_branch"],
-          "Sign in for this repository. Check api.github.com:443 for curl.")
-    check("Authenticated Git", lambda: remote(repo, "ls-remote", "--exit-code", url(repo), "HEAD"),
-          "Check Contents read, github.com:443 for git-remote-http and nonempty HEAD.")
-    check("Actions visibility", lambda: api(token_for(repo), f"repos/{repo}/actions/runs?per_page=1")["total_count"],
-          "Check Actions read and API access. Visibility alone does not prove green CI.")
-    if python:
-        check("Python", lambda: run("python3", "--version"), "Check development image.")
-        check("uv", lambda: run("uv", "--version"), "Check development image.")
-        if (path / ".python-version").is_file():
-            check("Project interpreter", lambda: run("uv", "python", "find", "--no-python-downloads",
-                                                     cwd=path), "Use the development image and check .python-version.")
-        for host in ("pypi.org", "files.pythonhosted.org"):
-            check(host, lambda: run("python3", "-I", "-c",
-                  "import urllib.request; urllib.request.urlopen('https://" + host + "/',timeout=15).close()"),
-                  "Inspect Python executable and exact HTTPS policy. Confirm uv downloads with locked tests.")
-    if node:
-        check("Node", lambda: run("node", "--version"), "Create a development sandbox with Node support.")
-        check("npm registry", lambda: run("npm", "ping", "--registry=https://registry.npmjs.org",
-                                          "--fetch-retries=0"), "Check /opt/node/bin/node to registry.npmjs.org:443.")
-    steps = tests(path)
-    print("Detected test steps:", steps or "none; use Shell for project-specific tests.")
-    if node and not (path / "package-lock.json").is_file():
-        print("[..] No package-lock.json. No automated npm install. Review project instructions.")
-    print("Separate gates: trusted tests, authorized push, CI result, restart and isolation audit.")
-    require(not failures, "Failed checks: " + ", ".join(failures))
-
-
-def login_status():
-    return sp.run(["codex", "login", "status"], stdout=sp.PIPE, stderr=sp.STDOUT,
-                  text=True, timeout=20, check=True).stdout
+def access(repo):
+    token = token_for(repo)
+    identity(repo, token)
+    remote(repo, "ls-remote", "--exit-code", url(repo), "HEAD")
+    api(token, f"repos/{repo}/actions/runs?per_page=1")["total_count"]
+    print("Git and Actions readable. Write access unproven.")
 
 
 def test_push(repo):
@@ -284,9 +303,34 @@ def test_push(repo):
     print("Created", ref, "Check Actions for this branch. Owner controls removal.")
 
 
-def main(action, repo=""):
+def main(action, repo="", *args):
     os.environ.update(GIT_TERMINAL_PROMPT="0", GIT_ASKPASS="/bin/false", UV_PYTHON_DOWNLOADS="never")
     os.environ.pop("UV_PYTHON", None)
+    if action == "github":
+        require(len(args) == 2, "Specify method and resource.")
+        return github(repo, *args)
+    if action == "cache-warm":
+        # An empty Git daemon exits quickly. Keep it available during the
+        # hidden prompt and both REST probes, even on a slow connection.
+        cache_ready()
+        run("git", "credential-cache", "--timeout=300", "store",
+            data=b"protocol=aiw\nhost=warmup.invalid\nusername=timer\npassword=timer\n\n")
+        return
+    if action == "cache-serve":
+        return serve_cache()
+    if action == "cache-ready":
+        return cache_ready()
+    if action == "logout":
+        run("git", "credential-cache", "exit")
+        return
+    if action == "cache-check":
+        token_for(repo)
+        print("GitHub credential retrieved in a separate exec for", repo)
+        return
+    if action == "tools":
+        return tools()
+    if action == "public-clone":
+        return clone(repo, public=True)
     if action == "repos":
         return inventory()
     if action == "isolation":
@@ -295,9 +339,9 @@ def main(action, repo=""):
         print("No listed host paths detected. Confirm the 403 in gateway logs.")
         return
     location(repo)
-    if action in ("auth", "clone", "update", "preflight", "test-push"):
+    if action in ("auth", "clone", "update", "access", "test-push"):
         return {"auth": authenticate, "clone": clone, "update": update,
-                "preflight": preflight, "test-push": test_push}[action](repo)
+                "access": access, "test-push": test_push}[action](repo)
     path = checkout(repo)
     if action == "repo-status":
         print(ascii(git(path, "status", "--short", "--branch")))
@@ -306,15 +350,10 @@ def main(action, repo=""):
         actions(repo)
     elif action == "author":
         configure_identity(repo)
-    elif action == "tests":
-        commands = tests(path)
-        require(commands, "No supported test command detected. Use Shell.")
-        print("Trusted projects only. Code can access sandbox credentials and modify files.")
-        print("Steps:", commands)
-        require(input("Run these steps? [y/N] ").lower() == "y", "Cancelled.")
-        for command in commands:
-            print("[..]", *command, flush=True)
-            sp.run(command, cwd=path, check=True)
+    elif action == "branch":
+        print(git(path, "branch", "--show-current") or "detached HEAD")
+    elif action == "switch":
+        switch(path)
     elif action == "select":
         print(repo)
     else:

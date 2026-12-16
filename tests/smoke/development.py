@@ -105,16 +105,76 @@ class Development(unittest.TestCase):
             d.test_push(REPO)
         self.assertEqual(d.git(self.source, "branch", "--list"), "* main")
 
-    def test_profiles_and_preflight_failure(self):
-        d.clone(REPO)
-        for name in ("pyproject.toml", "uv.lock", "package-lock.json", "package.json"):
-            (self.path / name).write_text("{}")
-        self.assertEqual(d.profiles(self.path), (True, True))
-        self.assertEqual(d.tests(self.path)[0], ["uv", "sync", "--locked"])
-        with patch.object(d, "isolation", side_effect=ValueError), patch.object(d, "login_status", return_value="ChatGPT"), \
-             patch.object(d, "api", side_effect=ValueError), patch.object(d, "run", return_value="ok"), \
-             patch.object(d, "checkout", return_value=self.path), self.assertRaisesRegex(ValueError, "GitHub REST"):
-            d.preflight(REPO)
+    def test_public_clone_and_branch_selection(self):
+        d.git(self.source, "branch", "feature/one")
+        with patch.object(d, "token_for", side_effect=AssertionError):
+            d.clone(REPO, public=True)
+        with patch("builtins.input", return_value="2"):
+            d.switch(self.path)
+        self.assertEqual(d.git(self.path, "branch", "--show-current"), "feature/one")
+        with patch("builtins.input", return_value="2"):
+            d.switch(self.path)
+        self.assertEqual(d.git(self.path, "branch", "--show-current"), "main")
+        (self.path / "file").write_text("changed")
+        with self.assertRaises(ValueError):
+            d.switch(self.path)
+
+    def test_tools_without_projects(self):
+        with patch.object(d, "run", return_value="version") as run:
+            d.main("tools")
+        self.assertEqual(run.call_count, 4)
+
+    def test_foreground_cache_across_processes(self):
+        self.fake.stop()
+        source = Path(d.__file__).read_text().split('if __name__ ==')[0]
+        command = ["/usr/bin/python3", "-I", "-c", source +
+                   '\nROOT = Path.home() / "workspace"\nmain(*sys.argv[1:])']
+        with subprocess.Popen([*command, "cache-serve"], stdout=subprocess.PIPE) as keeper:
+            try:
+                self.assertEqual(keeper.stdout.readline(), b"ok\n")
+                subprocess.run([*command, "cache-warm"], check=True)
+                login = command[:-1] + [source + """
+ROOT = Path.home() / "workspace"
+identity = lambda repo, token: None
+sys.stdin.isatty = lambda: True
+getpass.getpass = lambda prompt: "github_pat_fixture"
+main("auth", "example/sample")
+"""]
+                result = subprocess.run(login, capture_output=True, check=True)
+                self.assertNotIn(b"github_pat_", result.stdout + result.stderr)
+                check = subprocess.run([*command, "cache-check", REPO], capture_output=True)
+                self.assertEqual(check.returncode, 0)
+                self.assertNotIn(b"github_pat_", check.stdout + check.stderr)
+                self.assertEqual(self.original(REPO), "github_pat_fixture")
+                self.assertTrue(d.cache_socket().is_socket())
+                self.assertEqual(list(d.cache_socket().parent.iterdir()), [d.cache_socket()])
+                with self.assertRaises(ValueError):
+                    self.original("example/other")
+                d.main("logout")
+                keeper.wait(timeout=4)
+                with self.assertRaises(ValueError):
+                    self.original(REPO)
+            finally:
+                if keeper.poll() is None:
+                    keeper.terminate()
+
+    def test_unsafe_cache(self):
+        cache = Path(os.environ["XDG_CACHE_HOME"])
+        cache.symlink_to(self.source)
+        with self.assertRaises(ValueError):
+            d.cache_socket()
+
+    def test_workflow_endpoints(self):
+        with patch.object(d, "api", return_value={}) as api:
+            for method, path in [("GET", "issues/20"), ("POST", "issues/20/comments"),
+                                 ("PATCH", "pulls/21"), ("POST", "pulls")]:
+                with patch("builtins.input", side_effect=['{"body":"update"}', "y"]):
+                    d.github(REPO, method, path)
+                self.assertEqual(api.call_args.args[1:3], ("repos/" + REPO + "/" + path, method))
+            for path in ("pulls/21/merge", "../other/issues", "releases", "issues/20?x"):
+                with self.assertRaises(ValueError):
+                    d.github(REPO, "POST", path)
+            self.assertEqual(api.call_count, 4)
 
     def test_optional_network_delta(self):
         base, node = [json.loads((ROOT / "agents/codex" / p).read_text())
