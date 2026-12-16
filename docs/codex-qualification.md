@@ -2,7 +2,7 @@
 
 ## Implementation baseline and observed results
 
-The owner accepted the implementation scope of PR #21. Use the
+The owner squash-merged PR #21 as [`cc53d0e`](https://github.com/SomeSunlight/ai-workstation-linux/commit/cc53d0e01ab56e02df284facbf6a8384f37c3826) on 2026-12-16. Use the
 [current operator procedure](operator.md#development-in-a-named-codex-sandbox).
 
 | Evidence | Scope |
@@ -10,7 +10,7 @@ The owner accepted the implementation scope of PR #21. Use the
 | Owner on AIW-Linux | Device login and interactive inference in the earlier codex-test-a sandbox, repository session recall across stop/start and accepted cockpit navigation. Preserve existing sandboxes. |
 | Owner at 88b0fba | Complete development preflight passed with 8 passed, 0 blocked and 0 failed. The earlier curl exit 7 and HTTP 000 alone remain inconclusive. |
 | Development branch | Separate execs retrieved a live credential. Ordinary pushes, repository reads, PR maintenance and Actions checks worked with the existing launcher. |
-| Automated verification at 224f02f | Both CI workflows passed all five jobs. Tests include real Git processes with synthetic credentials and simulated OpenShell transport, accelerated expiry, policy fixtures, image checks and terminal interaction. |
+| Automated verification | Push and PR CI passed at `eeb51c7`. All five jobs also passed on the identical tree at `cc53d0e`. Tests include real Git processes with synthetic credentials and simulated OpenShell transport, accelerated expiry, policy fixtures, image checks and terminal interaction. |
 
 The live observations cover specific sessions. Recheck the updated launcher
 and fresh image on the target. CI cannot establish host isolation, live

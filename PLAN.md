@@ -2,7 +2,9 @@
 
 ## Implementation baseline — #20 / PR #21
 
-The owner accepts the implementation scope for manual squash-merge.
+On 2026-12-16 the owner squash-merged
+[PR #21](https://github.com/SomeSunlight/ai-workstation-linux/pull/21)
+into `main` as `cc53d0e01ab56e02df284facbf6a8384f37c3826`.
 Fast Track CLOSED. Live qualification remains separate.
 
 The implementation replaces the legacy v0 installer and recovery paths
@@ -11,7 +13,7 @@ and guarded first apply for Hermes. Open WebUI remains independent.
 The cockpit separates sandbox, development tools and project operations.
 The owner accepted navigation and reported all eight preflight checks
 passing on AIW-Linux at 88b0fba. Real GitHub pushes and REST maintenance
-worked across independent sessions. Both workflows passed at 224f02f.
+worked across independent sessions. The live checks below remain open.
 
 ### Outstanding qualification
 
@@ -30,13 +32,15 @@ worked across independent sessions. Both workflows passed at 224f02f.
 ### Publication checkpoints
 
 - [x] Reconcile implementation, evidence and remaining tests with GitHub issues.
-- [x] Inspect the branch diff and generated file scope. No context inputs
-  or generated snapshots changed. Record exact final-head verification,
-  including the pinned ContextCanon check, on
-  [PR #21](https://github.com/SomeSunlight/ai-workstation-linux/pull/21)
-  before marking it ready. A new commit requires fresh verification.
-- [ ] After owner confirmation, verify the actual squash commit and complete
-  CCW-008 before new development. Use a separate review branch for changes.
+- [x] Review the final diff and verify both [push](https://github.com/SomeSunlight/ai-workstation-linux/actions/runs/49913997503)
+  and [PR](https://github.com/SomeSunlight/ai-workstation-linux/actions/runs/49914012926)
+  checks at `eeb51c7e6c602abd4a06bbd7360f22f12564438b`, including zero
+  generated ContextCanon drift.
+- [x] Complete CCW-008. The squash and reviewed head share Git tree
+  `d3fd4c2a76a1ae54ae5082299b1f59c1952360f1`. All five
+  [main checks](https://github.com/SomeSunlight/ai-workstation-linux/actions/runs/49915235443)
+  passed. Reconciled PR #21 and the qualification record. README already
+  reflects the accepted scope. The open issues above retain runtime work.
 
 ---
 
