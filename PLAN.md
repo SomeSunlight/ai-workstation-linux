@@ -361,3 +361,12 @@ Exact implementation head `8b6c931cd19144b82c3b3d32f27a562da638fe25`: [CI run 49
 Fast Track status — PAUSED at the material upstream/runtime gate; full scope is not accepted or completed. The source/interaction corrections are complete, including declined/interrupt/failure separation, preservation of failed apply state, and actual released compiler evidence for external mTLS and UID-derived workspaces. No alternate gateway implementation or unsafe reconciliation has been enabled. In particular, a shared external gateway still needs actual native provisioning/ownership/credential isolation tests, and native whole-deployment apply cannot be called a guaranteed non-destructive add. The upstream retention guide explicitly distinguishes retained Hermes data from reattachment after a runtime restart. Native terminal session commands remain a candidate for live acceptance, not proof of parity.
 
 Next implementation boundary: resolve supported non-destructive native lifecycle/add and same-session continuity before enabling those operations, and qualify external mTLS gateway, applied-state rename and actual target runtime. Do not convert this checkpoint to an owner acceptance candidate or update Windows PR #92 until those requirements are met. Existing Windows head `5deb8cd7605d4c28f6de4d99e336bda4f968b538` and its Linux pin remain unchanged. No release, merge, migration, database patch, or destructive recovery.
+
+
+### Owner runtime retest — Codex gateway startup race (2026-12-16, #20)
+
+Owner logs: certificates created 09:11:42.366 UTC, gateway listener bound 09:11:42.777 UTC; original immediate post-registration list failed with transport error. Later native list succeeded (empty), rootless Podman and mTLS healthy. No sandbox had been created. Scope: bounded authenticated readiness before registration receipt and image/sandbox work, without restarting or deleting existing resources.
+
+- [x] Diagnose reported startup timing and successful later native probe.
+- [ ] Correct initial readiness wait with explicit progress, finite timeout and actionable failure, preserving retry and ownership checks.
+- [ ] Verify targeted offline delayed-readiness, permanent failure and pre-existing registration cases; CI and owner retest.
