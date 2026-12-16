@@ -204,6 +204,59 @@ main("auth", "example/sample")
                     d.github(REPO, "POST", path)
             self.assertEqual(api.call_count, 4)
 
+    def test_exposure_never_requests_network(self):
+        with patch.object(d.sp, "run", side_effect=AssertionError), \
+             patch.object(d.os.path, "lexists", return_value=False), \
+             patch.dict(os.environ, SSH_AUTH_SOCK=""):
+            d.main("isolation")
+            os.environ["SSH_AUTH_SOCK"] = "/private"
+            with self.assertRaises(ValueError):
+                d.main("isolation")
+
+    def test_network_evidence(self):
+        for exit_code, reply, expected in [(56, b"000 403", "PASS"), (0, b"403 000", "BLOCKED"),
+                                           (7, b"000 000", "BLOCKED"), (0, b"200 000", "FAIL")]:
+            probe = subprocess.CompletedProcess([], exit_code, reply, b"private detail")
+            out = io.StringIO()
+            with patch.object(d.sp, "run", return_value=probe), contextlib.redirect_stdout(out):
+                ok = d.check("negative", lambda: d.http_probe("example.com", negative=True))
+            self.assertEqual(ok, expected == "PASS")
+            self.assertIn("[" + expected + "]", out.getvalue())
+            self.assertIn("exit " + str(exit_code), out.getvalue())
+            self.assertNotIn("private", out.getvalue())
+
+    def test_separate_tool_network(self):
+        with patch.object(d, "python_network", side_effect=ValueError("unavailable")), \
+             patch.object(d, "uv_network") as uv, patch.object(d, "npm_network") as npm:
+            with self.assertRaises(ValueError):
+                d.network("python")
+            uv.assert_called_once()
+            npm.assert_not_called()
+        with patch.object(d, "npm_network") as npm:
+            d.network("node")
+            npm.assert_called_once()
+        with self.assertRaises(ValueError):
+            d.network("all")
+
+    def test_optional_authentication(self):
+        out = io.StringIO()
+        with patch.object(d, "token_for", side_effect=ValueError("missing")), \
+             patch.object(d, "api", side_effect=AssertionError), \
+             patch.object(d, "remote", side_effect=AssertionError), contextlib.redirect_stdout(out):
+            with self.assertRaises(ValueError):
+                d.access(REPO)
+        self.assertIn("[BLOCKED]", out.getvalue())
+        self.assertIn("[SKIPPED]", out.getvalue())
+        self.assertNotIn("[FAIL]", out.getvalue())
+
+    def test_api_status_is_sanitized(self):
+        result = subprocess.CompletedProcess([], 0, b"private response\n401", b"private error")
+        with patch.object(d.sp, "run", return_value=result) as run:
+            with self.assertRaisesRegex(ValueError, r"^GitHub REST curl exit 0, HTTP 401\.$"):
+                d.api("fixture-secret", "user")
+        self.assertNotIn("fixture-secret", repr(run.call_args.args))
+        self.assertIn(b"fixture-secret", run.call_args.kwargs["input"])
+
     def test_optional_network_delta(self):
         base, node = [json.loads((ROOT / "agents/codex" / p).read_text())
                       for p in ("policy.yaml", "policy-node.yaml")]

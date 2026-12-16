@@ -10,6 +10,14 @@ release verification under a simulated gh 2.46.0 without a host token.
 The Git regression uses disposable local repositories and a fake token.
 These tests do not exercise real OpenShell enforcement or account permissions.
 
+The owner later confirmed repository session recall across sandbox stop/start.
+On the issue #20 branch an independent exec retrieved the sandbox credential,
+verified repository reads and pushed 885607e by ordinary fast-forward. The
+host still used the previous operator. Recheck the complete new launcher on
+the target. A fresh dev2 image is required to test root-owned toolchains and
+jq. Preserve existing sandboxes. The local denial probe returned curl exit 7
+and HTTP 000. Gateway attribution remains open.
+
 ### Live acceptance checklist
 
 - [ ] As the normal operator in AIW-Linux, create one new named sandbox on

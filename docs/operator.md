@@ -102,7 +102,7 @@ Use **OpenShell + Codex** and create a sandbox when you need it. Group only
 mutually trusted repositories. Create a separate sandbox for unrelated tools.
 Nothing scans your GitHub account or clones other repositories. The dev2
 image uses the existing Codex and uv pins, Python 3.12 alongside the base
-Python, build tools, ShellCheck and SHA-256 pinned Node 24.11.1 with npm.
+Python, build tools, jq, ShellCheck and SHA-256 pinned Node 24.11.1 with npm.
 Ubuntu packages follow the signed distribution archive at build time.
 Existing images, policies and sandboxes are never upgraded in place.
 
@@ -117,9 +117,12 @@ Existing images, policies and sandboxes are never upgraded in place.
    verification to the application. Do not expect decrypted HTTP paths or
    payloads in the dashboard. An allowed host can receive data, even when
    only particular repositories were selected.
-3. Run **Check isolation before login**. Reject example.com and confirm
-   the gateway denied it. A 403 by itself cannot prove who sent it. Inspect
-   mounts separately. Choose device login, enable device codes in ChatGPT
+3. Under **Diagnostics and monitoring**, run **Check host exposure offline**
+   and inspect mounts separately. Then choose **Probe example.com denial**.
+   Reject any request for example.com. Compare the curl exit, HTTP status
+   and proxy CONNECT result with the gateway logs. An HTTP 403 alone or
+   exit 7 with HTTP 000 leaves the cause unproven. Choose device login
+   under **Sandbox administration**, enable device codes in ChatGPT
    security settings if necessary and complete the native prompt in your
    browser. No callback port is opened. Keep codes out of logs and chat.
 4. Use **Work on a project → Clone public repository** with `OWNER/REPO`.
@@ -136,7 +139,8 @@ Existing images, policies and sandboxes are never upgraded in place.
    boundary. Use **Set Git author** for the repository-local noreply identity.
 6. The launcher keeps a dedicated OpenShell exec running the foreground Git
    cache daemon in the selected sandbox. A separate exec verifies retrieval
-   after login. **Verify GitHub access** checks REST, Git and Actions reads.
+   after login. **Verify GitHub access** checks repository metadata, Git,
+   Issues, Pull requests and Actions reads.
    Neither check proves write permission. Git caches by HTTPS repository path
    with a one-hour timeout. Authenticate again after expiry, daemon loss or
    sandbox restart. **Sandbox administration → Clear sandbox GitHub cache**
@@ -165,8 +169,26 @@ Existing images, policies and sandboxes are never upgraded in place.
 Use `aiw codex ACTION NAME OWNER/REPO` for `auth`, `access`, `clone`,
 `public-clone`, `project-shell`, `author`, `repo-status`, `branch`, `switch`,
 `update`, `test-push`, `actions`, `chat`, `resume` and `sessions`. Use just
-the sandbox name with `repos`, `tools [git|python|node|all]` (selection follows NAME), `logout`, `isolation`, `policy`,
-`logs` and `follow`. Use `aiw codex monitor` for the dedicated gateway.
+the sandbox name with `repos`, `logout`, `isolation`, `denial`, `policy`, `logs`
+and `follow`. Use `aiw codex monitor` for the dedicated gateway.
+
+The following checks work in an empty sandbox. Run them independently.
+
+- `aiw codex tools NAME [git|python|node|all]` runs offline fixtures.
+  The default is all. Each selection includes Git. Check the printed PATH
+  resolution against the fixed paths used for the fixtures.
+- `aiw codex network NAME github` checks public HTTPS without credentials.
+- `aiw codex network NAME python` verifies the idna 3.10 wheel digest
+  using protected Python. uv separately resolves the wheel with a dry run
+  in a temporary virtual environment. No project or system install occurs.
+- `aiw codex network NAME node` pings npm only on explicit selection.
+  Use it only with the approved npm profile.
+
+PASS records the indicated observation. FAIL indicates a failed check.
+BLOCKED means evidence or a prerequisite is missing. SKIPPED means a
+check was omitted by selection or because another check blocked it.
+Review effective policy with `aiw codex policy NAME` before investigating
+failures. No diagnostic changes policy or authorizes requests.
 
 For Issue and PR maintenance use
 `aiw codex github NAME OWNER/REPO METHOD RESOURCE`. Examples include

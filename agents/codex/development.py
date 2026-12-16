@@ -113,8 +113,14 @@ def api(token, endpoint, method="GET", payload=None):
     if payload is not None:
         data += b'header = "Content-Type: application/json"\n'
         data += ("data-raw = " + json.dumps(json.dumps(payload)) + "\n").encode()
-    return json.loads(run("/usr/bin/curl", "-qfsS", "--max-time", "25", "--config", "-",
-                          "--request", method, "https://api.github.com/" + endpoint, data=data))
+    result = sp.run(["/usr/bin/curl", "-qsS", "--max-time", "25", "--config", "-",
+                     "--write-out", "\n%{http_code}", "--request", method,
+                     "https://api.github.com/" + endpoint], input=data, capture_output=True, timeout=30)
+    body, _, code = result.stdout.rpartition(b"\n")
+    status = int(code) if re.fullmatch(rb"\d{3}", code) else 0
+    require(result.returncode == 0 and 200 <= status < 300,
+            f"GitHub REST curl exit {result.returncode}, HTTP {status:03}.")
+    return json.loads(body)
 
 
 def github(repo, method, resource):
@@ -306,10 +312,17 @@ def fixture():
             print("[BLOCKED] Private check scratch retained:", path, file=sys.stderr)
 
 
+class Blocked(Exception):
+    """A probe could not establish the requested property."""
+
+
 def check(label, fn):
     print("[..]", label, flush=True)
     try:
         detail = fn()
+    except Blocked as exc:
+        print("[BLOCKED]", label, str(exc))
+        return False
     except (OSError, sp.SubprocessError, ValueError, KeyError) as exc:
         # Only fixed diagnostics from our own checks, never tool stderr.
         reason = str(exc) if type(exc) is ValueError else type(exc).__name__
@@ -378,18 +391,105 @@ def isolation():
                  f"/run/user/{os.getuid()}/podman/podman.sock"):
         require(not os.path.lexists(name), "Unexpected host path: " + name)
     require(not os.environ.get("SSH_AUTH_SOCK"), "Unexpected forwarded SSH agent.")
-    probe = sp.run(["/usr/bin/curl", "-qsS", "--max-time", "12", "-o", "/dev/null",
-                    "-w", "%{http_code}", "https://example.com/"], capture_output=True, timeout=15)
-    require(probe.stdout == b"403" or b"CONNECT tunnel failed, response 403" in probe.stderr,
-            "Denial unproven. Inspect gateway logs and policy. Reject any example.com request.")
+    return "No listed host paths or forwarded agent visible. Verify mounts separately."
+
+
+def http_probe(host, negative=False):
+    result = sp.run(["/usr/bin/curl", "-qsS", "--max-time", "12", "-o", "/dev/null",
+                     "-w", "%{http_code} %{http_connect}", "https://" + host + "/"],
+                    capture_output=True, timeout=15)
+    match = re.fullmatch(rb"(\d{3}) (\d{3})", result.stdout)
+    status, tunnel = map(int, match.groups()) if match else (0, 0)
+    detail = f"curl exit {result.returncode}, HTTP {status:03}, CONNECT {tunnel:03}"
+    if negative:
+        if tunnel == 403:
+            return detail + ". Confirm gateway denial in logs."
+        if status == 403 or result.returncode or not status:
+            raise Blocked(detail + ". Denial unproven. Inspect gateway logs and policy.")
+        raise ValueError(detail + ". Unexpected response from denial target.")
+    require(result.returncode == 0 and 200 <= status < 400, detail)
+    return detail
+
+
+def python_network(path, env):
+    script = """
+import hashlib, sys, urllib.error, urllib.request
+try:
+    with urllib.request.urlopen(sys.argv[1], timeout=12) as response:
+        digest = hashlib.sha256(response.read(1048576)).hexdigest()
+        print(response.status, digest)
+except urllib.error.HTTPError as error:
+    print(error.code, 'unavailable')
+except OSError:
+    print('000 unavailable')
+"""
+    targets = [
+        ("pypi.org", "/simple/idna/", None),
+        ("files.pythonhosted.org",
+         "/packages/76/c6/c88e154df9c4e1a2a66ccf0005a88dfb2650c1dffb6f5ce603dfbd452ce3/idna-3.10-py3-none-any.whl",
+         "946d195a0d259cbba61165e88e65941f16e9b36ea6ddb97f00452bae8b1287d3"),
+    ]
+    for host, resource, expected in targets:
+        output = run(PYTHON, "-I", "-c", script, "https://" + host + resource,
+                     cwd=path, env=env, timeout=20)
+        require(re.fullmatch(r"[0-9]{3} ([0-9a-f]{64}|unavailable)", output), "Invalid probe response.")
+        status, digest = output.split()
+        print(host, "HTTP", status)
+        require(status == "200", host + " unreachable or unexpected HTTP result.")
+        require(not expected or digest == expected, "Reference wheel checksum mismatch.")
+    return PYTHON + " verified idna 3.10 wheel without installation"
+
+
+def uv_network(path, env):
+    run(UV, "--no-config", "--no-cache", "--offline", "venv", "--python", PYTHON,
+        "reference", cwd=path, env=env)
+    run(UV, "--no-config", "--no-cache", "pip", "install", "--dry-run",
+        "--python", str(path / "reference/bin/python"), "--only-binary", ":all:", "--no-deps",
+        "--index-url", "https://pypi.org/simple", "idna==3.10", cwd=path, env=env)
+    return UV + " PyPI wheel resolution only"
+
+
+def npm_network(path, env):
+    run(NODE, NPM, "ping", "--registry=https://registry.npmjs.org", "--fetch-retries=0",
+        "--fetch-timeout=12000", cwd=path, env=env, timeout=20)
+    return NODE + " npm registry ping"
+
+
+def network(selection):
+    require(selection in ("github", "python", "node"), "Select github, python or node.")
+    if selection == "github":
+        ok = check("GitHub HTTPS", lambda: http_probe("github.com"))
+        ok &= check("GitHub API", lambda: http_probe("api.github.com"))
+    else:
+        with fixture() as (path, env):
+            for key in ("HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy",
+                        "SSL_CERT_FILE", "SSL_CERT_DIR", "NODE_EXTRA_CA_CERTS"):
+                if key in os.environ:
+                    env[key] = os.environ[key]
+            if selection == "python":
+                ok = check("Python HTTPS", lambda: python_network(path, env))
+                ok &= check("uv HTTPS", lambda: uv_network(path, env))
+            else:
+                ok = check("npm HTTPS", lambda: npm_network(path, env))
+    require(ok, "Network check incomplete. Inspect effective policy. No grants changed.")
 
 
 def access(repo):
-    token = token_for(repo)
-    identity(repo, token)
-    remote(repo, "ls-remote", "--exit-code", url(repo), "HEAD")
-    api(token, f"repos/{repo}/actions/runs?per_page=1")["total_count"]
-    print("Git and Actions readable. Write access unproven.")
+    location(repo)
+    try:
+        token = token_for(repo)
+    except ValueError:
+        print("[BLOCKED] No usable repository credential. Use GitHub sign-in.")
+        print("[SKIPPED] Repository REST, Git, Issues, Pull requests and Actions")
+        raise ValueError("Authentication required.") from None
+    if not check("GitHub identity", lambda: identity(repo, token)["full_name"]):
+        print("[SKIPPED] Git, Issues, Pull requests and Actions")
+        raise ValueError("Check token expiry and repository selection.")
+    ok = check("Git HTTPS", lambda: remote(repo, "ls-remote", url(repo), "HEAD") and "HEAD visible")
+    for label, resource in (("Issues", "issues"), ("Pull requests", "pulls"), ("Actions", "actions/runs")):
+        ok &= check(label, lambda: api(token, f"repos/{repo}/{resource}?per_page=1") is not None)
+    require(ok, "Some repository reads failed. Check selected permissions and policy.")
+    print("[SKIPPED] Write probes require separate authorization.")
 
 
 def test_push(repo):
@@ -435,10 +535,15 @@ def main(action, repo="", *args):
         return clone(repo, public=True)
     if action == "repos":
         return inventory()
+    if action == "network":
+        return network(repo or "github")
     if action == "isolation":
-        print("Checking host paths and example.com denial. Reject any pending example.com rule.", flush=True)
-        isolation()
-        print("No listed host paths detected. Confirm the 403 in gateway logs.")
+        require(check("Host exposure", isolation), "Inspect sandbox mounts and forwarded agents.")
+        return
+    if action == "denial":
+        print("Reject any pending example.com rule. Do not grant access.", flush=True)
+        require(check("Negative egress", lambda: http_probe("example.com", negative=True)),
+                "Gateway denial not established.")
         return
     location(repo)
     if action in ("auth", "clone", "update", "access", "test-push"):

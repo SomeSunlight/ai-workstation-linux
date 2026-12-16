@@ -6,7 +6,7 @@ USER root
 ARG CODEX_TAG
 ARG CODEX_SHA
 ARG CODEX_ARCH
-RUN apt-get update && apt-get install -y --no-install-recommends git curl ripgrep python3.12 python3.12-venv xz-utils build-essential shellcheck && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends git curl jq ripgrep python3.12 python3.12-venv xz-utils build-essential shellcheck && rm -rf /var/lib/apt/lists/*
 RUN curl --proto '=https' --tlsv1.2 -fLsS "https://github.com/openai/codex/releases/download/$CODEX_TAG/codex-package-$CODEX_ARCH-unknown-linux-musl.tar.gz" -o /tmp/codex.tar.gz \
     && echo "$CODEX_SHA  /tmp/codex.tar.gz" | sha256sum -c - \
     && mkdir /opt/aiw-codex && tar --no-same-owner -xzf /tmp/codex.tar.gz -C /opt/aiw-codex \

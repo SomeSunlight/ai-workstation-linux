@@ -54,6 +54,15 @@ class CockpitContract(unittest.TestCase):
                          [" 1) OpenShell + Codex", " 2) Open WebUI", " 3) NemoClaw + OpenShell",
                           " 4) System administration", " 0) Exit"])
 
+    def test_independent_diagnostics(self):
+        with patch.object(c, "ask", side_effect=["3", "6", "5", "6"]), \
+             patch.object(c, "invoke") as run:
+            for group, args in [("development", ("tools", "python")),
+                                ("development", ("network", "python")),
+                                ("diagnostics", ("isolation",)), ("diagnostics", ("denial",))]:
+                c.codex_group("one", group, False)
+                run.assert_called_with("codex", args[0], "one", *args[1:])
+
     def test_empty_gateway_and_error(self):
         with patch.object(Path, "exists", return_value=True), \
              patch.object(c, "inventory", side_effect=[[], ValueError()]), \

@@ -180,16 +180,24 @@ def codex_group(name, group, signed_in):
         "transfer": [("Upload file/directory", "upload"), ("Download file/directory", "download")],
         "development": [("Offline Git, Python/uv and Node/npm checks", "all"),
                         ("Offline Git only", "git"), ("Offline Git and Python/uv", "python"),
-                        ("Offline Git and Node/npm", "node")],
+                        ("Offline Git and Node/npm", "node"),
+                        ("Network: GitHub HTTPS", "network-github"),
+                        ("Network: Python and uv to PyPI", "network-python"),
+                        ("Network: npm registry (requires approved npm policy)", "network-node")],
         "diagnostics": [("Full upstream status", "status"), ("Sandbox logs", "logs"),
                         ("Follow live sandbox logs", "follow"), ("Effective policy", "policy"),
-                        ("Check isolation before login", "isolation"), ("Login status", "login-status")],
+                        ("Check host exposure offline", "isolation"),
+                        ("Probe example.com denial (reject any request)", "denial"),
+                        ("Login status", "login-status")],
         "admin": [("Login status", "login-status") if signed_in else LOGIN,
                   ("Clear sandbox GitHub cache", "logout"), ("Stop selected sandbox", "stop")],
     }
     action = choose(f"{name} / {group}", groups[group])
     if group == "development" and action:
-        invoke("codex", "tools", name, action)
+        if action.startswith("network-"):
+            invoke("codex", "network", name, action.removeprefix("network-"))
+        else:
+            invoke("codex", "tools", name, action)
     elif action in ("upload", "download"):
         transfer("codex", name, action)
     elif action:

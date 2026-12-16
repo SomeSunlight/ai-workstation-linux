@@ -456,7 +456,7 @@ No policy, Windows, main or permission changes.
 - [x] Both 885607e source-and-operator jobs passed (49829862900 and 49829879675). Local os.openpty raises EACCES before the harness starts. Preserve the CI PTY gate.
 - [x] Implement and exercise disposable offline Git, Python/uv and Node/npm
   fixtures with protected executables and explicit toolchain selection.
-- [ ] Separate host exposure, denial, positive network and optional GitHub
+- [x] Separate host exposure, denial, positive network and optional GitHub
   checks with safe status reporting, tests and operator instructions.
 - [ ] Verify final branch and CI, update draft and record live boundaries.
 
@@ -470,3 +470,19 @@ failed upstream-artifacts only (exit 22, exact cause unavailable from
 sandbox). Draft comment 7775661312 records evidence. All three local
 fixtures passed directly in dev1, plus 12 development and 13 cockpit
 tests. New image build and ownership checks run in CI.
+
+Diagnostics scope — keep offline, allowlisted network, negative egress
+and optional authenticated checks independently selectable. Include jq
+in the new dev2 image, with no operator dependency on it. Never request
+or grant a policy exception for a probe.
+
+a19f4ae push 49830442055 and PR 49830459811 passed all five jobs,
+including dev2 ownership and offline image fixtures. Local diagnostics
+passed host visibility, GitHub HTTPS, authenticated Git, REST, Issues,
+Pull requests, Actions, protected Python wheel verification and uv dry
+resolution. Python now checks a concrete hashed wheel because the file
+host root returns 404. uv uses a temporary venv because the base interpreter
+is externally managed. Negative probe BLOCKED (curl 7, HTTP/CONNECT 000).
+Do not infer a denial without gateway evidence. No npm network probe
+without the selected policy. 46 local Python tests plus Linux and bundle
+smoke passed. PTY coverage remains mandatory in CI.

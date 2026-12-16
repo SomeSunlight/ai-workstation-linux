@@ -14,6 +14,7 @@ version="$(codex --version 2>&1)"
 printf "%s\n" "$version"
 case "$version" in *"PATH aliases"*|*"CODEX_HOME points"*) exit 1 ;; esac
 git --version
+jq --version
 test "$(node --version)" = v24.11.1
 npm --version
 test "$(readlink -f "$(command -v node)")" = /opt/node/bin/node
