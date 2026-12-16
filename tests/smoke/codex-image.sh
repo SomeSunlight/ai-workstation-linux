@@ -10,7 +10,9 @@ podman build --pull=missing --build-arg "BASE=$(pin codex.base_image)" \
 podman run --rm --network=none --entrypoint /bin/sh localhost/aiw-codex:ci -ec '
 test "$(id -un)" = sandbox
 test "$(readlink -f "$(command -v codex)")" = /opt/aiw-codex/bin/codex
-codex --version
+version="$(codex --version 2>&1)"
+printf "%s\n" "$version"
+case "$version" in *"PATH aliases"*|*"CODEX_HOME points"*) exit 1 ;; esac
 git --version
 test "$(node --version)" = v24.11.1
 npm --version
@@ -34,7 +36,7 @@ sandbox_exec() {
     shift 2
     local command="$1"
     shift
-    podman run --rm --network=none --entrypoint "$command" localhost/aiw-codex:ci "$@"
+    podman run --rm --network=none --tmpfs /sandbox:rw,mode=1777 --entrypoint "$command" localhost/aiw-codex:ci "$@"
 }
 sandbox_session --no-tty /bin/sh -ec '
     test "$PWD" = /sandbox/workspace
@@ -43,7 +45,9 @@ sandbox_session --no-tty /bin/sh -ec '
     test "$(stat -c %a "$TMPDIR")" = 700
     test "$TMPDIR" = "$SQLITE_TMPDIR"
     test -w "$CODEX_HOME"
-    codex --version
+    version="$(codex --version 2>&1)"
+    printf "%s\n" "$version"
+    case "$version" in *"PATH aliases"*|*"CODEX_HOME points"*) exit 1 ;; esac
 '
 development --no-tty repos
 echo '[OK] Private first invocation and empty sandbox repository inventory.'

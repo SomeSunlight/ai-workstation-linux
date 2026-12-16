@@ -406,3 +406,11 @@ exact-head CI evidence belong in draft PR #21. See the
 Owner-reported Astra inference predates dev1. The WSL, scoped push,
 persistence, network enforcement and independent Hermes runtime gates
 remain open. No actual project credential, sandbox or Windows pin changed.
+
+### Image first-invocation follow-up (#20)
+
+- [x] Inspect green 622fbcb run 49775066474. The session wrapper passed,
+  but two direct image version checks still warned about missing CODEX_HOME.
+- [x] Initialize the image home as sandbox user before the build version check.
+  Reject alias warnings on direct execution and with a fresh empty home mount
+  through the real session wrapper. Record final CI on #21.

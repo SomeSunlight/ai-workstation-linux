@@ -25,8 +25,11 @@ RUN case "$CODEX_ARCH" in \
     && echo "$digest  /tmp/node.tar.xz" | sha256sum -c - \
     && tar -xJf /tmp/node.tar.xz -C /opt/node --strip-components=1 && rm /tmp/node.tar.xz
 ENV PATH=/opt/node/bin:/opt/aiw-codex/bin:/usr/local/bin:/usr/bin:/bin HOME=/sandbox CODEX_HOME=/sandbox/.codex VIRTUAL_ENV="" UV_PYTHON_DOWNLOADS=never
-RUN node --version && npm --version && python3.12 --version && codex --version && git --version && python3 --version
+RUN node --version && npm --version && python3.12 --version && git --version && python3 --version
 USER sandbox
 WORKDIR /sandbox
+# The managed home volume can hide this directory at runtime. The session
+# wrapper independently initializes it before every invocation.
+RUN umask 077 && mkdir -p "$CODEX_HOME" && chmod 700 "$CODEX_HOME" && codex --version
 ENTRYPOINT []
 CMD ["/bin/bash"]
