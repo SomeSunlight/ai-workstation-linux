@@ -261,7 +261,7 @@ Owner reports WSL import and immutable checkout succeeded; host installation tim
 Owner confirms greenfield Windows/Linux host installation and UI launch succeeded after the sudo and WSL identity fixes. The flat command menu is rejected for daily use. Pause further owner agent testing until a coherent operator candidate. Scope within #20 / PR #21; #4, #15, #16/#17 and #18 are the actual baseline references. No migration, second registry, hidden lifecycle changes or automatic merge.
 
 - [ ] Finish progress/prompt separation and verification at all interactive stage boundaries (initial Codex sudo, Hermes bundle/apply and two-second first-feedback correction implemented with focused foreground regression; CI and full cockpit audit pending); host/Codex sudo and Hermes vendor setup/apply; two-second first feedback for monitored noninteractive stages. Test success, failure, cancellation, cached/expired authorization and foreground vendor input.
-- [x] Inspect pinned native OpenShell/Agent Configs contracts and actual earlier cockpit. Design state discovery (absent vs unknown vs Ready/Stopped/Error), names, provider/model and backend scope; only expose actions whose prerequisites are verified. No unsupported session or lifecycle claims.
+- [ ] Inspect pinned native OpenShell/Agent Configs contracts and actual earlier cockpit. Design state discovery (absent vs unknown vs Ready/Stopped/Error), names, provider/model and backend scope; only expose actions whose prerequisites are verified. No unsupported session or lifecycle claims.
 - [ ] Implement explicit user-named multiple Codex and Hermes sandboxes; preserve distinct gateway/workspace and upstream ownership; prove creating a second sandbox does not replace an existing one. Evaluate native multi-sandbox desired state vs independent deployments on a supported gateway; no implicit apply/replacement or custom registry.
 - [ ] Restore accepted Hermes functional coverage where supported: numbered selection, new/continue/list/select conversations, explicit start/stop, shell, status/diagnostics, previous provider/model configuration including approved private Dispatcher, channel pairing and native backup guidance. Upstream Fabric terminal starts a new conversation and does not guarantee native resume; qualify native supported alternative, document/bring material parity blockers to owner instead of faking success. Verify data retention independently of session resume.
 - [ ] Implement discoverable upload/download for selected sandbox (#15), files/directories, Linux source/destination paths, explicit overwrite consent, cancel, no extra mounts or bypass. Native OpenShell v0.1.10 conformance covers transfers and workspace restrictions; test round trips and no cross-sandbox routing.
@@ -521,7 +521,7 @@ those and all sandbox, project, policy and release boundaries.
 - [x] Inspect pinned native evidence for policy and denial attribution.
 - [x] Add project-independent complete and individual checks, tool inventory,
   concise results, details and selective retries with deterministic tests.
-- [ ] Document observations, push branch, update the draft and monitor CI.
+- [x] Document observations, push branch, update the draft and monitor CI.
 
 Navigation checkpoint — 19 cockpit tests passed locally. Explicit 0
 returns one level. Cancellation, failure and invalid choices stay in
@@ -565,3 +565,19 @@ retry and persistent failure.
 Fast Track CLOSED for source work at the tested handoff. Record both
 exact-head CI results on draft #21 after pushing. Preserve the unresolved
 isolation, restart and independent Hermes runtime acceptance boundaries.
+
+### Ubuntu mirror follow-up and UX verification
+
+fc58ea0 PR 49842768020 passed all jobs, including the combined probe
+in the empty image. In push 49842749290, job 153580475308 still received
+404 for identical Python 3.12 packages twice from one security mirror.
+The PR runner downloaded that same version. A fresh index alone cannot
+address an inconsistent pool.
+- [x] Offer the existing Ubuntu archive as an alternate source for the
+  same signed security suite during image acquisition. Keep the original
+  security source, trust roots, package list and runtime policy.
+
+Verified the acquisition-time URI transformation and restoration on
+security, archive and ports source fixtures. The older OpenShell/Agent
+Configs design checklist remains separate and open. Final exact-head
+evidence belongs on draft #21. No additional WSL acceptance inferred.

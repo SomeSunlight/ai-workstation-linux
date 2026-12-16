@@ -6,9 +6,11 @@ USER root
 ARG CODEX_TAG
 ARG CODEX_SHA
 ARG CODEX_ARCH
-# Refresh the signed Ubuntu indexes before retrying a mirror rotation.
+# A security mirror may advertise a package before its pool has synced.
+# Keep the same signed suite available on both existing Ubuntu origins.
 RUN set -eu; \
     sed -i -E 's|http://([a-z.]+\.ubuntu\.com/)|https://\1|g' /etc/apt/sources.list.d/ubuntu.sources; \
+    sed -i -E 's|^(URIs: https://security\.ubuntu\.com/ubuntu/?)$|\1 https://archive.ubuntu.com/ubuntu/|' /etc/apt/sources.list.d/ubuntu.sources; \
     set -- git curl jq ripgrep python3.12 python3.12-venv xz-utils build-essential shellcheck; \
     fetch_packages() { \
         apt-get -o Acquire::https::No-Cache=true update --error-on=any && \
@@ -16,6 +18,7 @@ RUN set -eu; \
     }; \
     fetch_packages "$@" || { sleep 5; fetch_packages "$@"; }; \
     apt-get install -y --no-download --no-install-recommends "$@"; \
+    sed -i -E 's|^(URIs: https://security\.ubuntu\.com/ubuntu/?) https://archive\.ubuntu\.com/ubuntu/$|\1|' /etc/apt/sources.list.d/ubuntu.sources; \
     rm -rf /var/lib/apt/lists/*
 RUN curl --proto '=https' --tlsv1.2 -fLsS "https://github.com/openai/codex/releases/download/$CODEX_TAG/codex-package-$CODEX_ARCH-unknown-linux-musl.tar.gz" -o /tmp/codex.tar.gz \
     && echo "$CODEX_SHA  /tmp/codex.tar.gz" | sha256sum -c - \
