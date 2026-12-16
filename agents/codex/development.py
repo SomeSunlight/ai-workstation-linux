@@ -36,8 +36,8 @@ def url(repo):
     return "https://github.com/" + repo + ".git"
 
 
-def run(*args, cwd=ROOT, data=None, env=None, timeout=45):
-    result = sp.run(args, cwd=cwd, input=data or b"", stdout=sp.PIPE, stderr=sp.PIPE,
+def run(*args, cwd=None, data=None, env=None, timeout=45):
+    result = sp.run(args, cwd=cwd or ROOT, input=data or b"", stdout=sp.PIPE, stderr=sp.PIPE,
                     env=env, timeout=timeout, check=False)
     require(result.returncode == 0, f"{args[0]} failed (exit {result.returncode}).")
     return result.stdout.decode(errors="replace").strip()
@@ -112,7 +112,7 @@ def authenticate(repo):
     print("GitHub credential ready for", repo)
 
 
-def remote(repo, *args, path=ROOT):
+def remote(repo, *args, path=None):
     token = token_for(repo)
     encoded = base64.b64encode(("x-access-token:" + token).encode()).decode()
     key = "http." + url(repo) + ".extraHeader"
@@ -130,7 +130,32 @@ def clone(repo):
     print("Cloning", repo, "using github.com:443. Inspect any interrupted clone in Shell.", flush=True)
     remote(repo, "clone", "--config", "credential.useHttpPath=true",
            "--config", "credential.helper=" + CACHE, "--", url(repo), str(path))
-    checkout(repo)
+    path = checkout(repo)
+    print("Cloned", repo, git(path, "rev-parse", "HEAD"))
+
+
+def configure_identity(repo):
+    path = checkout(repo)
+    user = api(token_for(repo), "user")
+    login = user["login"]
+    require(re.fullmatch(r"[A-Za-z0-9-]+", login), "Unexpected GitHub login.")
+    email = f"{int(user['id'])}+{login}@users.noreply.github.com"
+    print("Set repository-local Git author:", login, email)
+    require(input("Apply this identity to this repository? [y/N] ").lower() == "y", "Cancelled.")
+    git(path, "config", "--local", "user.name", login)
+    git(path, "config", "--local", "user.email", email)
+
+
+def actions(repo):
+    path = checkout(repo)
+    head = git(path, "rev-parse", "HEAD")
+    runs = api(token_for(repo), f"repos/{repo}/actions/runs?head_sha={head}&per_page=20")["workflow_runs"]
+    print("GitHub Actions for", head)
+    if not runs:
+        print("No visible runs yet. No CI result inferred.")
+    for row in runs:
+        print(ascii(row["head_branch"]), ascii(row["name"]), ascii(row["status"]),
+              ascii(row["conclusion"]), ascii(row["html_url"]))
 
 
 def clean(path):
@@ -212,6 +237,7 @@ def preflight(repo):
     check("Host paths and example.com denial", isolation, "Inspect effective policy and confirm 403 in dashboard.")
     check("ChatGPT", lambda: require("ChatGPT" in login_status(), "Login required."), "Use ChatGPT device login.")
     check("Git", lambda: run("git", "--version"), "Check image.")
+    check("Git author", lambda: bool(git(path, "var", "GIT_AUTHOR_IDENT")), "Select Set Git author.")
     check("GitHub REST", lambda: identity(repo, token_for(repo))["default_branch"],
           "Sign in for this repository. Check api.github.com:443 for curl.")
     check("Authenticated Git", lambda: remote(repo, "ls-remote", "--exit-code", url(repo), "HEAD"),
@@ -270,6 +296,10 @@ def main(action, repo=""):
     if action == "repo-status":
         print(ascii(git(path, "status", "--short", "--branch")))
         print("Commit", git(path, "rev-parse", "HEAD"))
+    elif action == "actions":
+        actions(repo)
+    elif action == "author":
+        configure_identity(repo)
     elif action == "tests":
         commands = tests(path)
         require(commands, "No supported test command detected. Use Shell.")

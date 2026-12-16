@@ -209,6 +209,7 @@ def development_menu(name):
         while True:
             action = choose(f"{name} / {repo}", [
                 ("Status", "repo-status"), ("GitHub sign-in / renew", "auth"),
+                ("Set Git author (repository only)", "author"), ("GitHub Actions for HEAD", "actions"),
                 ("Update clean branch (fast-forward only)", "update"),
                 ("Development preflight", "preflight"), ("Review and run project tests", "tests"),
                 ("Authorize remote test branch", "test-push")])

@@ -190,11 +190,11 @@ case "$ACTION" in
     chat) runtime_check; verify_gateway; conversation "${3:-}" codex --no-daemon --sandbox danger-full-access --ask-for-approval on-request ;;
     resume) runtime_check; verify_gateway; conversation "${3:-}" codex --no-daemon --sandbox danger-full-access --ask-for-approval on-request resume --last ;;
     sessions) runtime_check; verify_gateway; conversation "${3:-}" codex --no-daemon --sandbox danger-full-access --ask-for-approval on-request resume ;;
-    repos|isolation|repo-status|update|clone|preflight|auth|tests|test-push)
+    repos|isolation|actions|author|repo-status|update|clone|preflight|auth|tests|test-push)
         runtime_check; verify_gateway; require_phase "$NAME" Ready
         case "$ACTION" in
             repos|isolation) development --no-tty "$ACTION" ;;
-            auth|tests|test-push) development --tty "$ACTION" "${3:?Specify OWNER/REPO}" ;;
+            auth|author|tests|test-push) development --tty "$ACTION" "${3:?Specify OWNER/REPO}" ;;
             *) step "Development $ACTION" development --no-tty "$ACTION" "${3:?Specify OWNER/REPO}" ;;
         esac ;;
     upload|download)

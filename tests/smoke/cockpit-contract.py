@@ -26,6 +26,16 @@ class CockpitContract(unittest.TestCase):
             with self.assertRaises(KeyError):
                 c.inventory("hermes")
 
+    def test_device_login_and_repository_choice(self):
+        actions = {key for _, key in c.sandbox_actions("codex", "Ready", False)}
+        self.assertTrue({"login", "monitor", "follow", "policy", "development"} <= actions)
+        self.assertFalse({"chat", "resume", "sessions"} & actions)
+        with patch.object(c, "inventory", return_value=[("one", "Ready")]), \
+             patch.object(c, "invoke", return_value="org/example\n") as call, \
+             patch.object(c, "choose", side_effect=["resume", "org/example", None]):
+            c.sandbox_menu("codex", "one")
+        call.assert_any_call("codex", "resume", "one", "org/example")
+
     def test_phase_actions(self):
         def keys(agent, phase):
             return {action for _, action in c.sandbox_actions(agent, phase)}

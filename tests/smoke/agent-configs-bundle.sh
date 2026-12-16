@@ -18,3 +18,5 @@ if HOME="$tmp" bash bin/aiw-agent-bundle verify; then
     echo 'Missing bundle was accepted' >&2; exit 1
 fi
 echo '[OK] Agent Configs release pin and missing-bundle guard.'
+
+python3 tests/smoke/development.py

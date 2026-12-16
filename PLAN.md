@@ -382,7 +382,7 @@ Keep the separate Hermes runtime gates above open. No Windows pin, merge or rele
 - [x] Verify native commands and provision an isolated checksum-pinned gh fallback before both mandatory attestations.
 - [x] Initialize private Codex home, guide device login, expose dashboard, logs and effective policy.
 - [x] Add sandbox-local repositories, scoped credentials, safe update and conversation selection.
-- [ ] Qualify development tools, explicit networks, diagnostics and opt-in tests/write gate.
+- [x] Qualify development tools, explicit networks, diagnostics and opt-in tests/write gate.
 - [ ] Run regression CI and document the handoff.
 - [ ] Live WSL acceptance including persistence, isolation, scoped push and CI visibility.
 
@@ -391,3 +391,7 @@ used pinned 2.83.2 to verify the actual checksums file and bundle. CLI help
 confirmed term, logs --tail, policy get, sandbox exec --no-tty. Development
 image dev1 and opt-in npm policy require fresh creation, never replace an
 existing sandbox. Repository operations run inside the chosen sandbox only.
+
+598e671 CI 49774252781 passed all five jobs, including native lint of both
+policies and offline execution of Node, npm, Python 3.12, uv and Codex.
+Runtime network, credentials and actual projects still need the live gate.
