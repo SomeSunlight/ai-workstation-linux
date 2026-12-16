@@ -98,7 +98,7 @@ def authenticate(repo):
     print("Choose the resource owner and Only select repositories:", repo)
     print("Short expiry, Contents: Read, Actions: Read, Metadata: Read. No additional grants.")
     print("Only for a separately approved push use Contents: Read and write.")
-    print("Git caches this credential in sandbox memory for one hour of inactivity.")
+    print("Git caches this credential in sandbox memory with a one-hour timeout.")
     print("All processes in this sandbox can access it. Never paste a host credential.")
     require(sys.stdin.isatty(), "Private terminal required.")
     with warnings.catch_warnings():
@@ -202,7 +202,7 @@ def tests(path):
         commands.append(["uv", "run", "--locked", "pytest"] if (path / "uv.lock").is_file()
                         else ["python3", "-m", "pytest"])
     if node and (path / "package-lock.json").is_file():
-        if not (path / "node_modules").exists():
+        if not os.path.lexists(path / "node_modules"):
             commands.append(["npm", "ci", "--ignore-scripts", "--no-audit", "--no-fund"])
         if "test" in json.loads((path / "package.json").read_text()).get("scripts", {}):
             commands.append(["npm", "test"])
@@ -258,7 +258,10 @@ def preflight(repo):
         check("Node", lambda: run("node", "--version"), "Create a development sandbox with Node support.")
         check("npm registry", lambda: run("npm", "ping", "--registry=https://registry.npmjs.org",
                                           "--fetch-retries=0"), "Check /opt/node/bin/node to registry.npmjs.org:443.")
-    print("Detected test steps:", tests(path) or "none; use Shell for project-specific tests.")
+    steps = tests(path)
+    print("Detected test steps:", steps or "none; use Shell for project-specific tests.")
+    if node and not (path / "package-lock.json").is_file():
+        print("[..] No package-lock.json. No automated npm install. Review project instructions.")
     print("Separate gates: trusted tests, authorized push, CI result, restart and isolation audit.")
     require(not failures, "Failed checks: " + ", ".join(failures))
 
@@ -287,7 +290,10 @@ def main(action, repo=""):
     if action == "repos":
         return inventory()
     if action == "isolation":
-        return isolation()
+        print("Checking host paths and example.com denial. Reject any pending example.com rule.", flush=True)
+        isolation()
+        print("No listed host paths detected. Confirm the 403 in gateway logs.")
+        return
     location(repo)
     if action in ("auth", "clone", "update", "preflight", "test-push"):
         return {"auth": authenticate, "clone": clone, "update": update,

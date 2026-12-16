@@ -56,7 +56,7 @@ Before login, inside the sandbox shell verify `codex --version`,
 `test ! -S /run/podman/podman.sock`, and that
 `curl -f https://example.com` is denied. Exit the shell normally.
 Inspect effective policy using the upstream CLI:
-`openshell --gateway aiw-codex sandbox get my-codex --policy-only`.
+`aiw codex policy my-codex`.
 Do not approve unrelated domains. The policy uses explicit binary/host
 allowlists and requires Landlock, and leaves application TLS verification
 enabled (TLS inspection skipped for end-to-end HTTPS).
@@ -96,7 +96,85 @@ Check the same files, Git commit and Codex session after stop/start, WSL
 termination and Windows restart. Verify negative network/host access again.
 Do not use a production ContextCanon workload before acceptance.
 
+## Development in a named Codex sandbox
+
+Use **OpenShell + Codex** and create a sandbox when you need it. Group only
+mutually trusted repositories. Create a separate sandbox for unrelated tools.
+Nothing scans your GitHub account or clones other repositories. The dev1
+image uses the existing Codex and uv pins, Python 3.12 alongside the base
+Python, build tools, ShellCheck and SHA-256 pinned Node 24.11.1 with npm.
+Ubuntu packages follow the signed distribution archive at build time.
+Existing images, policies and sandboxes are never upgraded in place.
+
+1. Review the [base policy](../agents/codex/policy.yaml). Only select npm
+   when needed. The [Node variant](../agents/codex/policy-node.yaml) adds only
+   `/opt/node/bin/node` to `registry.npmjs.org:443`. No wildcard or automatic
+   approvals. For CLI creation append `--allow-npm` to the install command.
+2. Open **Effective policy** and **Codex gateway dashboard**. The dashboard
+   targets `aiw-codex/default` and shows the whole workspace. Check the
+   requesting sandbox and binary before any manual decision. Live logs and
+   policy are scoped to the selected sandbox. TLS skip leaves certificate
+   verification to the application. Do not expect decrypted HTTP paths or
+   payloads in the dashboard. An allowed host can receive data, even when
+   only particular repositories were selected.
+3. Run **Check isolation before login**. Reject example.com and confirm
+   the gateway denied it. A 403 by itself cannot prove who sent it. Inspect
+   mounts separately. Choose device login, enable device codes in ChatGPT
+   security settings if necessary and complete the native prompt in your
+   browser. No callback port is opened. Keep codes out of logs and chat.
+4. **Repositories and development checks → Add GitHub repository** takes
+   `OWNER/REPO`. Follow the browser instructions to create a short-lived,
+   fine-grained token for that repository only. Select Contents read,
+   Actions read and the required Metadata read. No classic PAT, host key,
+   forwarded agent or global Git credential setup. GitHub API success
+   verifies access. It cannot prove that the token has no additional grants.
+   Review the scope in GitHub yourself. Enter the token only at the hidden
+   sandbox prompt. All processes in this sandbox share its trust boundary.
+5. Confirm clone. Each checkout lives under `/sandbox/workspace/OWNER/REPO`.
+   Choose **Set Git author** to use the authenticated GitHub noreply identity
+   locally. Renew the credential after cache expiry or restart. Git's memory
+   cache uses repository paths and a one-hour timeout. Revoke grants in
+   GitHub when done. For immediate cache removal in this sandbox run
+   `git credential-cache exit` (affects all its repositories).
+6. Run **Development preflight**. Resolve failed rows before working.
+   Review the displayed commands before opting into project tests. Tests
+   and dependency builds execute repository-controlled code with access
+   to this sandbox's files and credentials. Use trusted projects only.
+   uv uses locked dependencies and installed interpreters. npm ci runs
+   only without an existing node_modules tree. Unsupported test layouts
+   require project-specific commands in Shell. CI visibility is read-only.
+7. Start a conversation, resume the latest or open the native picker.
+   Select the repository again or choose the workspace root for prior
+   sessions. Native Codex uses that working directory. No checkout is
+   updated on launch. Update requires a clean, attached branch tracking
+   its matching origin branch. Local commits ahead of origin, divergence,
+   unexpected remotes, interrupted operations or untracked changes block
+   integration. Fetch may update tracking refs. Nothing stashes, resets,
+   rebases or deletes local work. Inspect interrupted clones in Shell.
+8. Only on a separately approved disposable project, grant Contents write
+   and authorize the exact generated test ref. This publishes the existing
+   remote default HEAD under a new name with a create-only lease. It can
+   trigger workflows. Review **GitHub Actions for HEAD** by branch and SHA.
+   No automatic branch deletion, merge or release. Revoke the write token.
+
+Equivalent CLI actions use `aiw codex ACTION NAME OWNER/REPO` for
+`auth`, `clone`, `author`, `repo-status`, `update`, `preflight`, `tests`,
+`test-push`, `actions`, `chat`, `resume` and `sessions`. Use just the sandbox
+name with `repos`, `isolation`, `policy`, `monitor`, `logs` and `follow`.
+
 ## Hermes (native Agent Configs)
+
+Before downloading the NemoClaw archive AIW probes the resolved GitHub CLI
+and records its path and version. If attestation verification is missing,
+AIW downloads a private, architecture-specific GitHub CLI 2.83.2 from the
+official release, verifies its pinned SHA-256 and extracts only gh in the
+private staging directory. The system installation stays untouched.
+With no host login AIW downloads public Sigstore bundles from GitHub by
+artifact digest and verifies both with gh against NVIDIA/NemoClaw. An
+authenticated host can use native online verification directly. API limits,
+missing signatures, digest mismatches or verifier failures stop installation.
+Inspect the retained stage and retry explicitly. Never bypass verification.
+
 
 ```sh
 aiw hermes configure my-hermes

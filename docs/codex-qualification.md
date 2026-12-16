@@ -1,6 +1,40 @@
 # Codex qualification — Issue #20
 
-**Current greenfield candidate (2026-12-14):** the earlier v0 experiment below is historical, not an active procedure. See [operator guide](operator.md) and the final Greenfield Fast Track block in PLAN.md. Native Agent Configs v0.1.0 does not expose subscription login; the matching native OpenShell 0.1.10 gateway runs standalone Codex 0.177.4 in an explicitly isolated persistent sandbox. Source implementation is not live WSL qualification. The owner removed all earlier experimental distributions and sandboxes; no migration or recovery is in scope.
+## Development handoff — 2026-12-16
+
+Use the [current operator procedure](operator.md#development-in-a-named-codex-sandbox).
+The owner confirmed device sign-in and interactive GPT 6.3 Astra inference
+in codex-test-a. This predates the dev1 image. Do not replace that sandbox.
+CI 49774670776 exercised both native policies, the offline image and actual
+release verification under a simulated gh 2.46.0 without a host token.
+The Git regression uses disposable local repositories and a fake token.
+These tests do not exercise real OpenShell enforcement or account permissions.
+
+### Live acceptance checklist
+
+- [ ] As the normal operator in AIW-Linux, create one new named sandbox on
+  demand. Confirm the gateway readiness retry, private home without first-use
+  warnings and the correct policy. Inspect dashboard, live logs and denial
+  for example.com, host paths, sockets, forwarded secrets and another
+  sandbox's nonsecret canary. Never approve an unrelated rule.
+- [ ] Complete the native device login, verify subscription and Astra, then
+  add an approved repository. Confirm Git and REST access, Git author, clone,
+  status, clean fast-forward, blocked dirty update and locked project tests.
+  Record tool versions, denied endpoints and redacted preflight results.
+  Check real uv traffic, the optional npm profile if applicable and any
+  project-specific Dulwich or Ansible cgroup requirements separately.
+- [ ] Confirm repository-specific chat and resume with two related checkouts.
+  Verify working files, uncommitted canary, HEAD, session and login after
+  reconnect, supported stop/start and WSL restart. A volatile Git credential
+  may require renewal. Verify a separate tool sandbox cannot access these.
+- [ ] Only with separate owner permission on a disposable project, perform
+  the create-only test push and verify the branch's actual CI result.
+  Revoke write access. Do not merge, release or delete automatically.
+- [ ] Retry the actual host bundle installation. Confirm both attestations
+  and verify Codex continues to work. Preserve independent Hermes, Dispatcher
+  and Open WebUI gates in PLAN. No live Hermes parity claim.
+
+**Earlier greenfield candidate (2026-12-14):** the earlier v0 experiment below is historical, not an active procedure. See [operator guide](operator.md) and the final Greenfield Fast Track block in PLAN.md. Native Agent Configs v0.1.0 does not expose subscription login; the matching native OpenShell 0.1.10 gateway runs standalone Codex 0.177.4 in an explicitly isolated persistent sandbox. Source implementation is not live WSL qualification. The owner removed all earlier experimental distributions and sandboxes; no migration or recovery is in scope.
 
 ## Historical experiment (superseded)
 

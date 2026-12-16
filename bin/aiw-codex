@@ -204,5 +204,5 @@ case "$ACTION" in
     policy) host_guard; verify_gateway; osh policy get "$NAME" ;;
     follow) host_guard; verify_gateway; osh logs --tail "$NAME" ;;
     logs) host_guard; verify_gateway; osh logs "$NAME" ;;
-    *) fail 'Usage: aiw codex list | install|status|start|stop|login|login-status|shell|chat|resume|sessions|monitor|policy|follow|logs NAME | upload|download NAME SOURCE DESTINATION' ;;
+    *) fail 'Usage: aiw codex list | install NAME [--allow-npm] | status|start|stop|login|login-status|shell|monitor|policy|follow|logs|isolation|repos NAME | chat|resume|sessions NAME [OWNER/REPO] | auth|clone|repo-status|author|update|preflight|tests|actions|test-push NAME OWNER/REPO | upload|download NAME SOURCE DESTINATION' ;;
 esac

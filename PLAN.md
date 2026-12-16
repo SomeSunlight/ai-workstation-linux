@@ -383,7 +383,7 @@ Keep the separate Hermes runtime gates above open. No Windows pin, merge or rele
 - [x] Initialize private Codex home, guide device login, expose dashboard, logs and effective policy.
 - [x] Add sandbox-local repositories, scoped credentials, safe update and conversation selection.
 - [x] Qualify development tools, explicit networks, diagnostics and opt-in tests/write gate.
-- [ ] Run regression CI and document the handoff.
+- [x] Run regression CI and document the handoff.
 - [ ] Live WSL acceptance including persistence, isolation, scoped push and CI visibility.
 
 Checkpoint efb2abd: all five jobs green (49773751698). Legacy gh simulation
@@ -395,3 +395,14 @@ existing sandbox. Repository operations run inside the chosen sandbox only.
 598e671 CI 49774252781 passed all five jobs, including native lint of both
 policies and offline execution of Node, npm, Python 3.12, uv and Codex.
 Runtime network, credentials and actual projects still need the live gate.
+
+Fast Track status — CLOSED for this external implementation batch.
+CI [49774670776](https://github.com/SomeSunlight/ai-workstation-linux/actions/runs/49774670776)
+passed all five jobs at 9312e01, including the simulated incompatible gh,
+real unauthenticated GitHub public bundle verification, real temporary Git
+worktrees, cache scoping and policy delta. Final image wrapper smoke and
+exact-head CI evidence belong in draft PR #21. See the
+[live checklist](docs/codex-qualification.md#live-acceptance-checklist).
+Owner-reported Astra inference predates dev1. The WSL, scoped push,
+persistence, network enforcement and independent Hermes runtime gates
+remain open. No actual project credential, sandbox or Windows pin changed.

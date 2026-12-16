@@ -25,3 +25,25 @@ test ! -e /mnt/c
 test ! -S /run/podman/podman.sock
 '
 echo '[OK] Built and executed the exact reviewed Codex image (without OpenShell).'
+
+# Execute the production session wrapper with an offline container in place
+# of OpenShell transport. No credentials, account or host directory required.
+source <(sed -n '/^sandbox_session() {/,/^}/p; /^development() {/,/^}/p' "$ROOT/bin/aiw-codex")
+sandbox_exec() {
+    [[ "$1" == --no-tty && "$2" == -- ]]
+    shift 2
+    local command="$1"
+    shift
+    podman run --rm --network=none --entrypoint "$command" localhost/aiw-codex:ci "$@"
+}
+sandbox_session --no-tty /bin/sh -ec '
+    test "$PWD" = /sandbox/workspace
+    test "$CODEX_HOME" = /sandbox/.codex
+    test "$(stat -c %a "$CODEX_HOME")" = 700
+    test "$(stat -c %a "$TMPDIR")" = 700
+    test "$TMPDIR" = "$SQLITE_TMPDIR"
+    test -w "$CODEX_HOME"
+    codex --version
+'
+development --no-tty repos
+echo '[OK] Private first invocation and empty sandbox repository inventory.'
