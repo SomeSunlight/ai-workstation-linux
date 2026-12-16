@@ -1,5 +1,16 @@
 # AI Workstation Linux — development and acceptance plan
 
+## #24 — Recover Codex access on existing sandboxes
+
+Base d38a3b0 is the owner merge of #23 and matches the reviewed tree.
+OpenShell rejected the 34,180-byte development module as a single
+argument. Preserve existing workspaces, sessions, credentials and policy.
+
+- [ ] Separate the recovery shell from development code and report failed inventory.
+- [ ] Provision the exact host helper independently of terminal input and argv size.
+- [ ] Test oversized content, substitution, interactive input, status propagation
+  and failure handling. Document host-only rollout and verify draft CI.
+
 ## Implementation baseline — #20 / PR #21
 
 On 2026-12-16 the owner squash-merged
