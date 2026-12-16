@@ -607,3 +607,13 @@ passed, including a detached launcher with mocked OpenShell transport,
 independent Git processes, renewal and explicit clearing. The existing
 live entry was retrievable from a later operator session. Live verification
 of the new launcher still requires the updated host checkout.
+
+### Image CI follow-up during authentication work
+
+34d601d PR run 49848169189 passed. Push job 153599690990 first rejected
+an inconsistent signed index, then failed on HTTP 404 for all five
+Python 3.12 security packages. Listing both origins together did not
+force APT to rotate after failure.
+- [x] Force the existing alternate source on bounded acquisition retry,
+  retaining the same security suite and signature checks. Keep runtime
+  configuration and sandbox policy unchanged.
