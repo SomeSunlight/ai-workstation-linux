@@ -15,7 +15,12 @@ RECEIPT="$HOME/.local/state/aiw/codex-gateway"
 VERSION="$(pin openshell)"
 IMAGE="localhost/aiw-codex:$(pin codex.tag)"
 osh() {
-    env -u OPENSHELL_GATEWAY -u OPENSHELL_GATEWAY_ENDPOINT -u OPENSHELL_GATEWAY_INSECURE -u OPENSHELL_WORKSPACE \
+    local -a prefix=()
+    if [[ "${1:-}" == --probe ]]; then
+        shift
+        prefix=(timeout --kill-after=1s 2s)
+    fi
+    "${prefix[@]}" env -u OPENSHELL_GATEWAY -u OPENSHELL_GATEWAY_ENDPOINT -u OPENSHELL_GATEWAY_INSECURE -u OPENSHELL_WORKSPACE \
         /usr/bin/openshell --gateway "$GATEWAY" --workspace default "$@"
 }
 gateway_config() {
@@ -26,6 +31,37 @@ verify_gateway() {
     [[ ! -e "$HOME/.config/openshell/gateway.toml" ]] || fail 'Unexpected gateway.toml.'
     [[ -f "$ENVFILE" && ! -L "$ENVFILE" && "$(cat "$ENVFILE")" == "$(gateway_config)" ]] || fail 'Gateway configuration changed; review before proceeding.'
     [[ "$(dpkg-query -W -f='${Version}' openshell 2>/dev/null)" == "$VERSION-1" ]] || fail 'OpenShell package pin mismatch.'
+}
+# systemd may be active and the certificates present before the listener
+# accepts authenticated RPCs. Only a successful native query proves readiness.
+wait_gateway_ready() {
+    local deadline=$((SECONDS + 30))
+    while (( SECONDS < deadline )); do
+        systemctl --user is-active --quiet openshell-gateway || fail 'Gateway exited; inspect journalctl --user -u openshell-gateway.'
+        if osh --probe sandbox list --names >/dev/null 2>&1; then
+            return 0
+        fi
+        sleep 1
+    done
+    fail 'Gateway not ready after 30 seconds; inspect journalctl --user -u openshell-gateway and retry Codex install. No sandbox created.'
+}
+register_gateway() {
+    local cert="$HOME/.local/state/openshell/tls/client/tls.crt" n
+    report 'Waiting for local gateway certificates (up to 30 seconds).'
+    for n in $(seq 1 30); do
+        [[ -f "$cert" ]] && break
+        systemctl --user is-active --quiet openshell-gateway || fail 'Gateway did not start; inspect user journal.'
+        sleep 1
+        if (( n == 2 || (n > 2 && (n-2)%5 == 0) )); then
+            report "Waiting for local gateway certificates (${n}s)."
+        fi
+    done
+    [[ -f "$cert" ]] || fail 'Gateway client certificate unavailable after 30 seconds; inspect user journal.'
+    if ! osh --probe sandbox list --names >/dev/null 2>&1; then
+        interactive_step 'Register local mTLS gateway' /usr/bin/openshell gateway add https://127.0.0.1:17670 --local --name "$GATEWAY" || return
+    fi
+    step 'Wait for authenticated gateway readiness' wait_gateway_ready || return
+    (set -o noclobber; printf '%s\n' "$VERSION" > "$RECEIPT")
 }
 install_gateway() {
     local arch asset stage installed expected
@@ -55,24 +91,7 @@ install_gateway() {
     step 'Load user service definitions' systemctl --user daemon-reload
     step 'Enable dedicated native OpenShell gateway' systemctl --user enable --now openshell-gateway
     if [[ ! -e "$RECEIPT" ]]; then
-        # A failed registration never triggers deletion or a new sandbox.
-        local n
-        report "Waiting for local gateway certificates (up to 30 seconds)."
-        for n in $(seq 1 30); do
-            [[ -f "$HOME/.local/state/openshell/tls/client/tls.crt" ]] && break
-            # The packaged gateway generates certificates asynchronously.
-            systemctl --user is-active --quiet openshell-gateway || fail 'Gateway did not start; inspect user journal.'
-            sleep 1
-            if osh sandbox list --names >/dev/null 2>&1; then break; fi
-            if (( n == 2 || (n > 2 && (n-2)%5 == 0) )); then
-                report "Waiting for local gateway certificates (${n}s)."
-            fi
-        done
-        if ! osh sandbox list --names >/dev/null 2>&1; then
-            interactive_step 'Register local mTLS gateway' /usr/bin/openshell gateway add https://127.0.0.1:17670 --local --name "$GATEWAY"
-        fi
-        osh sandbox list --names >/dev/null
-        (set -o noclobber; printf '%s\n' "$VERSION" > "$RECEIPT")
+        register_gateway
     fi
     verify_gateway
 }

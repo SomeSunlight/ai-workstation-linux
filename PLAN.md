@@ -368,5 +368,6 @@ Next implementation boundary: resolve supported non-destructive native lifecycle
 Owner logs: certificates created 09:11:42.366 UTC, gateway listener bound 09:11:42.777 UTC; original immediate post-registration list failed with transport error. Later native list succeeded (empty), rootless Podman and mTLS healthy. No sandbox had been created. Scope: bounded authenticated readiness before registration receipt and image/sandbox work, without restarting or deleting existing resources.
 
 - [x] Diagnose reported startup timing and successful later native probe.
-- [ ] Correct initial readiness wait with explicit progress, finite timeout and actionable failure, preserving retry and ownership checks.
-- [ ] Verify targeted offline delayed-readiness, permanent failure and pre-existing registration cases; CI and owner retest.
+- [x] Correct initial readiness wait with explicit progress, finite timeout and actionable failure, preserving retry and ownership checks.
+- [x] Focused local mocked registration/readiness test: delayed readiness, already reachable retry, permanent failure and exited service. Bash syntax check passed.
+- [ ] Exact-head CI and owner retest on WSL. No Windows pin change.

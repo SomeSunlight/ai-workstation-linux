@@ -71,6 +71,12 @@ aiw codex start my-codex
 aiw codex resume my-codex
 ```
 
+Initial gateway setup waits for a successful authenticated native sandbox list,
+not merely systemd active or certificate presence. It gives periodic feedback,
+uses bounded probes, and fails after 30 seconds (plus the final bounded probe)
+without writing the setup receipt or creating a sandbox. Retry the same named
+install after diagnosis; do not reset or reinstall a healthy gateway.
+
 Device login must be enabled in the owner's ChatGPT security settings if
 required. Accept the stated boundary only after negative isolation tests:
 in-sandbox agent processes can read Codex's own OAuth material. No host

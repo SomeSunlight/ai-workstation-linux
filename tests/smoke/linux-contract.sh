@@ -151,3 +151,55 @@ echo '[OK] Foreground handoff has no competing progress wrapper and preserves fa
     if sandbox_phase absent; then exit 1; fi
 )
 echo '[OK] Native phase probes reject ambiguous or cyclic pagination.'
+
+# Execute the actual registration/readiness functions with an already-present
+# certificate, a mock RPC delayed behind local registration, and no real gateway.
+(
+    source bin/aiw-common.sh
+    eval "$(sed -n '/^wait_gateway_ready() {$/,/^}$/p; /^register_gateway() {$/,/^}$/p' bin/aiw-codex)"
+    GATEWAY=aiw-codex VERSION=0.1.10
+    mkdir -p "$HOME/.local/state/openshell/tls/client" "$HOME/.local/state/aiw"
+    touch "$HOME/.local/state/openshell/tls/client/tls.crt"
+    RECEIPT="$HOME/.local/state/aiw/codex-gateway"
+    trace="$tmp/gateway-trace"
+    report() { :; }
+    step() { shift; "$@"; }
+    sleep() { SECONDS=$((SECONDS + 1)); }
+    systemctl() { [[ "$*" == '--user is-active --quiet openshell-gateway' && "$service" == active ]]; }
+    osh() {
+        [[ "$*" == '--probe sandbox list --names' ]] || return 77
+        printf 'probe\n' >> "$trace"
+        (( ++probes >= ready_after ))
+    }
+    interactive_step() {
+        [[ "$*" == 'Register local mTLS gateway /usr/bin/openshell gateway add https://127.0.0.1:17670 --local --name aiw-codex' ]] || return 77
+        printf 'register\n' >> "$trace"
+    }
+    service=active probes=0 ready_after=4
+    register_gateway
+    [[ "$(cat "$RECEIPT")" == "$VERSION" ]]
+    diff -u - "$trace" <<'EXPECTED'
+probe
+register
+probe
+probe
+probe
+EXPECTED
+    # Retrying a partially registered, already-running gateway must not add it again.
+    RECEIPT="$HOME/.local/state/aiw/retry-receipt"
+    : > "$trace"; probes=0 ready_after=1
+    register_gateway
+    [[ "$(cat "$RECEIPT")" == "$VERSION" ]]
+    [[ "$(cat "$trace")" == $'probe\nprobe' ]]
+    # Registration success without authenticated readiness is NOT a success.
+    RECEIPT="$HOME/.local/state/aiw/failure-receipt"
+    : > "$trace"; probes=0 ready_after=1000
+    if (register_gateway); then exit 1; fi
+    [[ ! -e "$RECEIPT" ]]
+    [[ "$(grep -c '^register$' "$trace")" == 1 ]]
+    # An exited service also must not produce a receipt.
+    service=failed probes=0 ready_after=1000
+    if (register_gateway); then exit 1; fi
+    [[ ! -e "$RECEIPT" ]]
+)
+echo '[OK] Codex registration waits for authenticated readiness; retry and failure preserve state.'
