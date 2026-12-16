@@ -37,12 +37,28 @@ echo '[OK] Built and executed the exact reviewed Codex image (without OpenShell)
 # of OpenShell transport. No credentials, account or host directory required.
 # shellcheck disable=SC1090  # Extract only the two production wrappers under test.
 source <(sed -n '/^sandbox_session() {/,/^}/p; /^development() {/,/^}/p' "$ROOT/bin/aiw-codex")
+export NAME=offline
+osh() {
+    [[ "$1 $2 $3" == "sandbox upload offline" && "$6" == --no-git-ignore ]] || return 1
+    upload_source="$4"
+    upload_target="$5"
+}
 sandbox_exec() {
     [[ "$1" == --no-tty && "$2" == -- ]]
     shift 2
     local command="$1"
     shift
-    podman run --rm --network=none --tmpfs /sandbox:rw,mode=1777 --entrypoint "$command" localhost/aiw-codex:ci "$@"
+    local -a run=(podman run --rm --network=none --tmpfs "/sandbox:rw,mode=1777")
+    if [[ -n "${upload_source:-}" ]]; then
+        # Model native file delivery inside this disposable container.
+        "${run[@]}" -i --entrypoint /bin/sh localhost/aiw-codex:ci -ec '
+            cat > "$1"
+            shift
+            exec "$@"
+        ' sh "$upload_target" "$command" "$@" < "$upload_source"
+    else
+        "${run[@]}" --entrypoint "$command" localhost/aiw-codex:ci "$@"
+    fi
 }
 sandbox_session --no-tty /bin/sh -ec '
     test "$PWD" = /sandbox/workspace

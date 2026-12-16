@@ -96,6 +96,31 @@ Check the same files, Git commit and Codex session after stop/start, WSL
 termination and Windows restart. Verify negative network/host access again.
 Do not use a production ContextCanon workload before acceptance.
 
+### Recovery shell and helper integrity
+
+Use `aiw codex shell NAME` for recovery in a Ready sandbox. This launches
+Bash directly without development helpers, uploads or shell startup files.
+It retains sandbox-local, repository-scoped Git caching. If project
+inventory is unavailable, retry or open this shell. Only a successful
+empty inventory enables the normal empty-workspace view.
+
+For #24, update the Linux **host** checkout referenced by
+`~/.local/bin/aiw` to the complete reviewed revision. Check local changes
+first. Run `./bin/aiw-nemo --version` there and reopen the cockpit.
+No installer, sandbox rebuild, logout, restart or repository migration
+is needed. Test `aiw codex shell NAME`, exit, then run
+`aiw codex repos NAME` and select an existing project in the cockpit.
+
+Each development operation verifies the host module against the SHA-256
+pinned in `bin/aiw-codex`. OpenShell uploads that single regular file to
+a unique name under `/sandbox` using a separate transport with closed
+input. A fixed isolated Python loader checks the received bytes, removes
+the temporary file and runs exactly the checked bytes in memory. It
+never loads an existing helper as a fallback. A failed or interrupted
+transfer can leave an unused file. Native exec owns the original terminal
+and input. When editing the module, update the launcher digest from
+`sha256sum agents/codex/development.py` in the same commit. CI checks it.
+
 ## Development in a named Codex sandbox
 
 In all cockpit menus, use **0** to go back one level or exit at the top.

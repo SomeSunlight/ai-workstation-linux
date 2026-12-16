@@ -6,10 +6,18 @@ Base d38a3b0 is the owner merge of #23 and matches the reviewed tree.
 OpenShell rejected the 34,180-byte development module as a single
 argument. Preserve existing workspaces, sessions, credentials and policy.
 
-- [ ] Separate the recovery shell from development code and report failed inventory.
-- [ ] Provision the exact host helper independently of terminal input and argv size.
-- [ ] Test oversized content, substitution, interactive input, status propagation
-  and failure handling. Document host-only rollout and verify draft CI.
+- [x] Separate the recovery shell from development code and report failed inventory.
+- [x] Provision the exact host helper independently of terminal input and argv size.
+- [x] Test oversized content, substitution, stdin, status propagation and
+  failure handling. Document the host-only rollout. Local tests passed
+  with a 5 MB fixture, 26 development tests and 26 cockpit tests.
+- [ ] Confirm terminal and image tests on draft #25. The current sandbox
+  denies PTY allocation. Native host acceptance remains separate.
+
+The recovery shell has no development module dependency. The native
+single-file upload uses a new path per operation. A pinned host digest
+and in-memory verification bind execution to the same reviewed bytes.
+The cockpit requires a valid JSON inventory before offering clone actions.
 
 ## Implementation baseline — #20 / PR #21
 

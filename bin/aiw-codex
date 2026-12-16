@@ -137,10 +137,65 @@ sandbox_session() {
         exec "$@"
     ' sh "$@"
 }
+recovery_shell() {
+    require_phase "$NAME" Ready
+    [[ -t 0 && -t 1 ]] || fail 'Interactive terminal required.'
+    # No development bootstrap, Python interpreter or upload on the recovery path.
+    sandbox_session --tty /bin/sh -ec '
+        export GIT_TERMINAL_PROMPT=0 GIT_ASKPASS=/bin/false
+        export GIT_CONFIG_COUNT=3
+        export GIT_CONFIG_KEY_0=credential.https://github.com.helper GIT_CONFIG_VALUE_0=""
+        export GIT_CONFIG_KEY_1=credential.https://github.com.helper GIT_CONFIG_VALUE_1=""
+        export GIT_CONFIG_KEY_2=credential.https://github.com.useHttpPath GIT_CONFIG_VALUE_2=true
+        pref="$HOME/.aiw-github-hours"
+        hours=8
+        if test -L "$pref" || test -e "$pref"; then
+            hours=""
+            if test ! -L "$pref" && test -f "$pref" && test "$(stat -c %a "$pref")" = 600; then
+                read -r hours < "$pref" || hours=""
+            fi
+        fi
+        case "$hours" in
+            1|8|24) export GIT_CONFIG_VALUE_1="cache --timeout=$((hours * 3600))" ;;
+            *) echo "Invalid GitHub duration. Opening shell without GitHub cache." >&2 ;;
+        esac
+        exec /bin/bash --noprofile --norc
+    '
+}
 development() {
-    local tty="$1"
+    local tty="$1" source="$ROOT/agents/codex/development.py" target actual nonce
+    local expected=de998394d45b2e0f79d9ed780cb16c61958f06c64a43642f20c9f8745c07b3ee
     shift
-    sandbox_session "$tty" /usr/bin/python3 -I -c "$(cat "$ROOT/agents/codex/development.py")" "$@"
+    [[ -f "$source" && ! -L "$source" ]] || fail 'Missing or linked development helper. Use the sandbox shell.'
+    actual="$(sha256sum < "$source")" || return 1
+    [[ "${actual%% *}" == "$expected" ]] || fail 'Host helper mismatch. Update the complete checkout or use the sandbox shell.'
+    # Native single-file upload has its own transport. It must never consume
+    # operator input or write progress into command results (including JSON).
+    read -r nonce < /proc/sys/kernel/random/uuid || return 1
+    target="/sandbox/.aiw-development-$nonce.py"
+    if ! osh sandbox upload "$NAME" "$source" "$target" --no-git-ignore </dev/null >/dev/null 2>&1; then
+        printf '%s\n' 'Development helper upload failed. The sandbox shell remains available.' >&2
+        return 1
+    fi
+    # Read once and execute those exact bytes. Never import or reopen the path.
+    sandbox_session "$tty" /usr/bin/python3 -I -S -c '
+import hashlib, os, stat, sys
+path, expected = sys.argv[1:3]
+try:
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd, "rb") as stream:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+            raise ValueError
+        source = stream.read()
+    if hashlib.sha256(source).hexdigest() != expected:
+        raise ValueError
+    os.unlink(path)
+except (OSError, ValueError):
+    sys.exit("Development helper verification failed. Use the sandbox shell.")
+sys.argv = ["development.py", *sys.argv[3:]]
+exec(compile(source, "development.py", "exec"), {"__name__": "__main__"})
+' "$target" "$expected" "$@"
 }
 github_login() {
     local repo="$1"
@@ -228,7 +283,7 @@ case "$ACTION" in
         sandbox_session --no-tty /bin/sh -ec 'status=$(codex login status 2>&1); case "$status" in *ChatGPT*) exit 0;; *) exit 1;; esac' ;;
     login-status) runtime_check; verify_gateway; require_phase "$NAME" Ready; sandbox_session --no-tty codex login status ;;
     project-shell) runtime_check; verify_gateway; conversation "${3:?Specify OWNER/REPO}" /bin/bash ;;
-    shell) runtime_check; verify_gateway; interactive /bin/bash ;;
+    shell) runtime_check; verify_gateway; recovery_shell ;;
     chat) runtime_check; verify_gateway; conversation "${3:-}" codex --no-daemon --sandbox danger-full-access --ask-for-approval on-request ;;
     resume) runtime_check; verify_gateway; conversation "${3:-}" codex --no-daemon --sandbox danger-full-access --ask-for-approval on-request resume --last ;;
     sessions) runtime_check; verify_gateway; conversation "${3:-}" codex --no-daemon --sandbox danger-full-access --ask-for-approval on-request resume ;;
@@ -240,7 +295,7 @@ case "$ACTION" in
         exec python3 "$ROOT/bin/aiw-cockpit.py" "$ACTION" "$NAME" ;;
     snapshot) host_guard; verify_gateway; osh sandbox get "$NAME" -o json ;;
     denial-logs) host_guard; verify_gateway; osh logs "$NAME" --source sandbox --since 30s -n 200 ;;
-    cache-serve|lifetime|github-status|repos|isolation|installed|probe|network|tools|github|logout|branch|switch|actions|author|repo-status|update|clone|public-clone|access|auth|test-push)
+    cache-serve|lifetime|github-status|repos|repos-json|isolation|installed|probe|network|tools|github|logout|branch|switch|actions|author|repo-status|update|clone|public-clone|access|auth|test-push)
         runtime_check; verify_gateway; require_phase "$NAME" Ready
         case "$ACTION" in
             cache-serve) development --no-tty cache-serve ;;
@@ -248,7 +303,7 @@ case "$ACTION" in
             probe) development --no-tty probe "${3:?Specify checks}" ;;
             tools) development --no-tty "$ACTION" "${3:-all}" ;;
             network) development --no-tty network "${3:-github}" ;;
-            repos|isolation|installed|logout) development --no-tty "$ACTION" ;;
+            repos|repos-json|isolation|installed|logout) development --no-tty "$ACTION" ;;
             auth) github_login "${3:?Specify OWNER/REPO}" ;;
             github) github_with_login github "${3:?Specify OWNER/REPO}" "${4:?Specify method}" "${5:?Specify resource}" ;;
             author|test-push|access|actions|update|public-clone|clone)

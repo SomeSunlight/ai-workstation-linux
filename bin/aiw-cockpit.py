@@ -438,13 +438,14 @@ def codex_group(name, group, signed_in):
 def repositories(name):
     try:
         with progress("Reading sandbox repositories"):
-            rows = invoke("codex", "repos", name, capture=True).splitlines()
-        if all(re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}/[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}", row)
-               for row in rows):
+            rows = json.loads(invoke("codex", "repos-json", name, capture=True))
+        part = r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}"
+        if isinstance(rows, list) and all(
+                isinstance(row, str) and re.fullmatch(f"{part}/{part}", row) for row in rows):
             return [(row, row) for row in rows]
-    except (OSError, subprocess.SubprocessError):
+    except (ValueError, OSError, subprocess.SubprocessError, KeyboardInterrupt):
         pass
-    print("Cannot read repositories. Check sandbox Shell.")
+    print("Repository inventory unavailable. Use the sandbox shell to inspect the workspace.")
     return None
 
 
@@ -497,9 +498,18 @@ def project_menu(name, repo, signed_in):
 def projects(name, signed_in):
     rows = repositories(name)
     while True:
-        entries = (rows or []) + [("Clone public repository", "+"),
-                                  ("Clone private repository", "private"),
-                                  ("Workspace root conversations", ".")]
+        if rows is None:
+            action = choose(f"Projects in {name} / Inventory unavailable", [
+                ("Retry inventory", "retry"), ("Open sandbox shell", "shell")])
+            if action is None:
+                return signed_in
+            if action == "shell":
+                invoke("codex", "shell", name)
+            rows = repositories(name)
+            continue
+        entries = rows + [("Clone public repository", "+"),
+                          ("Clone private repository", "private"),
+                          ("Workspace root conversations", ".")]
         repo = choose(f"Projects in {name}", entries)
         if repo is None:
             return signed_in

@@ -41,7 +41,7 @@ class CockpitContract(unittest.TestCase):
     @patch.object(c, "github_status", return_value="Not signed in")
     def test_numbered_project_navigation(self, status):
         with patch.object(c, "inventory", return_value=[("one", "Ready")]), \
-             patch.object(c, "invoke", side_effect=["", "org/example", "feature", 0, "feature", "", ""]), \
+             patch.object(c, "invoke", side_effect=["", '["org/example"]', "feature", 0, "feature", "", ""]), \
              patch.object(c, "ask", side_effect=["1", "1", "2", "0", "0", "0"]), \
              patch("builtins.print") as output:
             c.sandbox_menu("codex", "one")
@@ -60,6 +60,19 @@ class CockpitContract(unittest.TestCase):
              patch.object(c, "ask", side_effect=["6", "1", "0", "0"]):
             c.sandbox_menu("codex", "one")
             run.assert_any_call("codex", "login", "one")
+
+    def test_unavailable_inventory_never_becomes_empty(self):
+        for result in (OSError(), c.subprocess.CalledProcessError(1, "repos-json"),
+                       "", "null", "{}", "[1]", '["invalid"]', '["org/repo"'):
+            with patch.object(c, "invoke", side_effect=[result]), \
+                 patch.object(c, "choose", return_value=None) as choose:
+                self.assertTrue(c.projects("one", True))
+                self.assertEqual([key for _, key in choose.call_args.args[1]], ["retry", "shell"])
+        with patch.object(c, "invoke", side_effect=[OSError(), 0, "", "[]"]) as run, \
+             patch.object(c, "choose", side_effect=["shell", "retry", None]) as choose:
+            c.projects("one", True)
+            run.assert_any_call("codex", "shell", "one")
+            self.assertEqual([key for _, key in choose.call_args.args[1]], ["+", "private", "."])
 
     def test_top_order_and_exit(self):
         with patch.object(c, "ask", return_value="0"), patch("builtins.print") as output:
