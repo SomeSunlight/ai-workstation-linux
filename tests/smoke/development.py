@@ -94,7 +94,7 @@ class Development(unittest.TestCase):
         self.fake.stop()
         self.addCleanup(subprocess.run, ["git", "credential-cache", "exit"])
         data = b"url=https://github.com/example/sample.git\nusername=x-access-token\npassword=github_pat_dummy\n\n"
-        d.run("git", *d.AUTH, "credential", "approve", data=data)
+        d.run("git", *d.git_options(), "credential", "approve", data=data)
         self.assertEqual(self.original(REPO), "github_pat_dummy")
         with self.assertRaises(ValueError):
             self.original("example/other")
@@ -151,6 +151,76 @@ class Development(unittest.TestCase):
                 remove.avoids_symlink_attacks = True
                 self.assertFalse(d.cleanup_fixture(path, identity))
                 self.assertEqual(remove.call_count, 4)
+
+    def test_lifetime_and_launch_configuration(self):
+        self.assertEqual(d.cache_hours(), 8)
+        for hours in ("1", "24", "8"):
+            self.assertEqual(d.cache_hours(hours), int(hours))
+            self.assertEqual((Path.home() / ".aiw-github-hours").read_text(), hours + "\n")
+            helper = f"cache --timeout={int(hours) * 3600}"
+            self.assertIn("credential.https://github.com.helper=" + helper, d.git_options())
+            with patch.dict(os.environ), patch.object(d.os, "execvp") as launch:
+                d.launch_session("", "codex", "resume")
+                launch.assert_called_once_with("codex", ("codex", "resume"))
+                self.assertEqual(os.environ["GIT_CONFIG_VALUE_1"], helper)
+                self.assertEqual(os.environ["GIT_CONFIG_VALUE_2"], "true")
+        for invalid in ("0", "2", "48", "8\n", "8;echo"):
+            with self.assertRaises(ValueError):
+                d.cache_hours(invalid)
+        self.assertEqual(d.cache_hours(), 8)
+        (Path.home() / ".aiw-github-hours").write_text("invalid")
+        with self.assertRaises(ValueError):
+            d.cache_hours()
+        self.assertEqual(d.cache_hours("1"), 1)
+
+    def test_linked_preference_refused(self):
+        target = self.source / "file"
+        (Path.home() / ".aiw-github-hours").symlink_to(target)
+        with self.assertRaises(OSError):
+            d.cache_hours()
+        with self.assertRaises(ValueError):
+            d.cache_hours("1")
+        self.assertEqual(target.read_text(), "one")
+
+    def test_detached_login_survives_menu_exit(self):
+        self.fake.stop()
+        # Isolate the real host login wrapper from OpenShell transport. Its
+        # child and every retrieval still run in independent processes.
+        script = (ROOT / "bin/aiw-codex").read_text()
+        wrapper = script[script.index("github_login() {"):script.index("conversation() {")]
+        home = Path.home()
+        (home / "bin").mkdir()
+        keeper = home / "bin/aiw-codex"
+        keeper.write_text('#!/bin/sh\nexec /usr/bin/python3 -I "$FIXTURE" cache-serve\n')
+        keeper.chmod(0o700)
+        fixture = home / "fixture.py"
+        fixture.write_text(Path(d.__file__).read_text().split('if __name__ ==')[0] + """
+ROOT = Path.home() / "workspace"
+identity = lambda repo, token: None
+sys.stdin.isatty = lambda: True
+getpass.getpass = lambda prompt: "github_pat_fixture" + str(cache_hours())
+main(*sys.argv[1:])
+""")
+        env = dict(os.environ, ROOT=str(home), FIXTURE=str(fixture), NAME="fixture")
+        login = wrapper + """
+report() { :; }
+fail() { exit 1; }
+development() { shift; /usr/bin/python3 -I "$FIXTURE" "$@"; }
+github_login example/sample
+"""
+        self.addCleanup(subprocess.run, ["git", "credential-cache", "exit"])
+        for hours in ("8", "24"):
+            d.cache_hours(hours)
+            done = subprocess.run(["bash", "-eu", "-c", login], capture_output=True,
+                                  start_new_session=True, timeout=20, env=env, check=True)
+            self.assertNotIn(b"github_pat_", done.stdout + done.stderr)
+            self.assertEqual(self.original(REPO), "github_pat_fixture" + hours)
+            with self.assertRaises(ValueError):
+                self.original("example/other")
+        d.main("logout")
+        with self.assertRaises(ValueError):
+            self.original(REPO)
+        self.assertEqual(d.cache_hours(), 24)
 
     def test_foreground_cache_across_processes(self):
         self.fake.stop()

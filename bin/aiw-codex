@@ -146,11 +146,11 @@ github_login() {
     local repo="$1"
     if ! development --no-tty cache-ready >/dev/null 2>&1; then
         report 'Starting a dedicated Git credential cache session inside the sandbox.'
-        development --no-tty cache-serve </dev/null >/dev/null 2>&1 &
-        local keeper=$!
+        # Detached transport keeps the foreground sandbox daemon independent
+        # of terminal hangups, menu cancellation and the short login process.
+        setsid --fork "$ROOT/bin/aiw-codex" cache-serve "$NAME" </dev/null >/dev/null 2>&1
         for _ in {1..10}; do
             if development --no-tty cache-ready >/dev/null 2>&1; then break; fi
-            kill -0 "$keeper" 2>/dev/null || fail 'Sandbox cache session exited.'
             sleep 1
         done
     fi
@@ -159,29 +159,12 @@ github_login() {
     development --no-tty cache-check "$repo" || fail 'Credential unavailable across exec sessions.'
 }
 conversation() {
-    local repo="$1"
-    shift
-    if [[ -n "$repo" ]]; then
-        require_phase "$NAME" Ready
-        development --no-tty select "$repo" >/dev/null
-        interactive /bin/sh -ec '
-            cd "/sandbox/workspace/$1"
-            shift
-            export GIT_CONFIG_COUNT=3
-            export GIT_CONFIG_KEY_0=credential.https://github.com.helper GIT_CONFIG_VALUE_0=""
-            export GIT_CONFIG_KEY_1=credential.https://github.com.helper GIT_CONFIG_VALUE_1="cache --timeout=3600"
-            export GIT_CONFIG_KEY_2=credential.https://github.com.useHttpPath GIT_CONFIG_VALUE_2=true
-            exec "$@"
-        ' sh "$repo" "$@"
-    else
-        interactive "$@"
-    fi
-}
-interactive() {
     require_phase "$NAME" Ready
     [[ -t 0 && -t 1 ]] || fail 'Interactive terminal required.'
-    # Native OpenShell is the outer isolation boundary. Do not run Codex on host.
-    sandbox_session --tty "$@"
+    development --tty session "$@"
+}
+interactive() {
+    conversation "" "$@"
 }
 case "$ACTION" in
     list)
@@ -228,9 +211,11 @@ case "$ACTION" in
         exec python3 "$ROOT/bin/aiw-cockpit.py" "$ACTION" "$NAME" ;;
     snapshot) host_guard; verify_gateway; osh sandbox get "$NAME" -o json ;;
     denial-logs) host_guard; verify_gateway; osh logs "$NAME" --source sandbox --since 30s -n 200 ;;
-    repos|isolation|installed|probe|network|tools|github|logout|branch|switch|actions|author|repo-status|update|clone|public-clone|access|auth|test-push)
+    cache-serve|lifetime|repos|isolation|installed|probe|network|tools|github|logout|branch|switch|actions|author|repo-status|update|clone|public-clone|access|auth|test-push)
         runtime_check; verify_gateway; require_phase "$NAME" Ready
         case "$ACTION" in
+            cache-serve) development --no-tty cache-serve ;;
+            lifetime) development --no-tty lifetime "${3:-}" ;;
             probe) development --no-tty probe "${3:?Specify checks}" ;;
             tools) development --no-tty "$ACTION" "${3:-all}" ;;
             network) development --no-tty network "${3:-github}" ;;
@@ -247,5 +232,5 @@ case "$ACTION" in
     policy) host_guard; verify_gateway; osh policy get "$NAME" --full ;;
     follow) host_guard; verify_gateway; osh logs --tail "$NAME" ;;
     logs) host_guard; verify_gateway; osh logs "$NAME" ;;
-    *) fail 'Usage: aiw codex list | install NAME [--allow-npm] | status|start|stop|login|login-status|shell|monitor|policy|follow|logs|isolation|denial|preflight|installed|repos|logout NAME | network NAME [github|python|node] | tools NAME [git|python|node|all] | github NAME OWNER/REPO METHOD RESOURCE | chat|resume|sessions NAME [OWNER/REPO] | auth|clone|public-clone|project-shell|branch|switch|repo-status|author|update|access|actions|test-push NAME OWNER/REPO | upload|download NAME SOURCE DESTINATION' ;;
+    *) fail 'Usage: aiw codex list | install NAME [--allow-npm] | status|start|stop|login|login-status|shell|monitor|policy|follow|logs|isolation|denial|preflight|installed|repos|logout NAME | lifetime NAME [1|8|24] | network NAME [github|python|node] | tools NAME [git|python|node|all] | github NAME OWNER/REPO METHOD RESOURCE | chat|resume|sessions NAME [OWNER/REPO] | auth|clone|public-clone|project-shell|branch|switch|repo-status|author|update|access|actions|test-push NAME OWNER/REPO | upload|download NAME SOURCE DESTINATION' ;;
 esac

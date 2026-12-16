@@ -147,7 +147,7 @@ Existing images, policies and sandboxes are never upgraded in place.
    after login. **Verify GitHub access** checks repository metadata, Git,
    Issues, Pull requests and Actions reads.
    Neither check proves write permission. Git caches by HTTPS repository path
-   with a one-hour timeout. Authenticate again after expiry, daemon loss or
+   with an eight-hour default timeout per store. Authenticate again after expiry, daemon loss or
    sandbox restart. **Sandbox administration → Clear sandbox GitHub cache**
    clears all entries in that sandbox. Revoke the PAT on GitHub when done.
    **Development environment** provides complete and individual checks
@@ -222,6 +222,14 @@ a standalone 403, missing or delayed events, unmatched PIDs or changes
 of identity cannot establish a denial. Check **Diagnostics and monitoring**
 for the effective policy and logs. Do not infer full host isolation from
 one matched denial. Raw log lines are excluded from the report.
+
+Use `aiw codex lifetime NAME` to see the sandbox preference and
+`aiw codex lifetime NAME 1`, `8` or `24` to set it in hours. Only the
+duration is saved in `/sandbox/.aiw-github-hours`. It applies to future
+credential stores and newly opened shell and Codex sessions. REST reads
+share Git's memory cache. Git may store a credential again after a
+successful authenticated operation. Changing the preference alone leaves
+existing entries alone. Clear and sign in again for an immediate change.
 
 For Issue and PR maintenance use
 `aiw codex github NAME OWNER/REPO METHOD RESOURCE`. Examples include

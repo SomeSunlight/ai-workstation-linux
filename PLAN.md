@@ -581,3 +581,29 @@ Verified the acquisition-time URI transformation and restoration on
 security, archive and ports source fixtures. The older OpenShell/Agent
 Configs design checklist remains separate and open. Final exact-head
 evidence belongs on draft #21. No additional WSL acceptance inferred.
+
+### #20 / draft #21 — GitHub authentication and daily use
+
+Owner live evidence on AIW-Linux after 88b0fba — complete development
+preflight passed with **8 passed, 0 blocked, 0 failed**. This establishes
+the combined preflight on that target. Other restart and Hermes gates
+remain independent.
+
+Fast Track ACTIVE through verified branch pushes and CI handoff. Preserve
+the accepted hierarchy, repository isolation and existing permissions.
+
+- [x] Record the live result on the draft.
+- [x] Centralize the sandbox-only lifetime preference (1h, default 8h,
+  24h), keep the daemon independent of menu lifetime and verify retrieval,
+  renewal, loss, clearing and path isolation.
+- [ ] Add local scope-aware status, advanced administration, simple sign-in,
+  safe continuation and sanitized diagnostics. Preserve anonymous operations.
+- [ ] Run regression checks, document behavior, update the draft and verify CI.
+
+Lifetime checkpoint — one non-secret sandbox home preference controls
+new credential stores and new shell/Codex launches. A change never
+rewrites a running entry or a project's Git config. 22 development tests
+passed, including a detached launcher with mocked OpenShell transport,
+independent Git processes, renewal and explicit clearing. The existing
+live entry was retrievable from a later operator session. Live verification
+of the new launcher still requires the updated host checkout.

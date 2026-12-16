@@ -1,6 +1,8 @@
 """Run only inside the selected sandbox, via python3 -I -c."""
 import base64
 import contextlib
+import fcntl
+import stat
 import shutil
 import tempfile
 import time
@@ -17,15 +19,61 @@ import uuid
 import warnings
 
 ROOT = Path("/sandbox/workspace")
-CACHE = "cache --timeout=3600"
-AUTH = ["-c", "credential.helper=", "-c", "credential.helper=" + CACHE,
-        "-c", "credential.useHttpPath=true"]
+DEFAULT_HOURS = 8
+LIFETIMES = ("1", "8", "24")
 PART = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}\Z")
 
 
 def require(ok, message):
     if not ok:
         raise ValueError(message)
+
+
+def cache_hours(setting=None):
+    """Persist only the sandbox user's chosen duration, never a credential."""
+    path = Path.home() / ".aiw-github-hours"
+    if setting is not None:
+        require(setting in LIFETIMES, "Choose 1, 8 or 24 hours.")
+        if os.path.lexists(path):
+            require(stat.S_ISREG(path.lstat().st_mode), "Unexpected preference file.")
+        with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as tmp:
+            tmp.write(setting + "\n")
+        os.replace(tmp.name, path)
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except FileNotFoundError:
+        return DEFAULT_HOURS
+    with os.fdopen(fd, "rb") as stream:
+        info = os.fstat(fd)
+        require(stat.S_ISREG(info.st_mode) and info.st_uid == os.getuid()
+                and not info.st_mode & 0o077, "Unsafe GitHub preference file.")
+        value = stream.read(5)
+    require(value in [f"{n}\n".encode() for n in LIFETIMES],
+            "Invalid GitHub lifetime. Choose a duration in Advanced administration.")
+    return int(value)
+
+
+def git_settings():
+    return (("credential.https://github.com.helper", ""),
+            ("credential.https://github.com.helper", f"cache --timeout={cache_hours() * 3600}"),
+            ("credential.https://github.com.useHttpPath", "true"))
+
+
+def git_options():
+    return [arg for key, value in git_settings() for arg in ("-c", key + "=" + value)]
+
+
+def launch_session(repo, *command):
+    # Command-scope settings override stale helpers in existing clones and
+    # cover Git children of Codex, project shells and workspace sessions.
+    if repo:
+        os.chdir(checkout(repo))
+    settings = git_settings()
+    os.environ["GIT_CONFIG_COUNT"] = str(len(settings))
+    for index, (key, value) in enumerate(settings):
+        os.environ[f"GIT_CONFIG_KEY_{index}"] = key
+        os.environ[f"GIT_CONFIG_VALUE_{index}"] = value
+    os.execvp(command[0], command)
 
 
 def location(repo):
@@ -93,14 +141,22 @@ def cache_ready():
 def serve_cache():
     # Keep the daemon in the foreground of a dedicated exec. A short-lived
     # login exec cannot guarantee survival of daemonized descendants.
-    os.execl("/usr/bin/git", "git", "credential-cache--daemon", str(cache_socket()))
+    path = cache_socket()
+    lock = os.open(path.parent, os.O_DIRECTORY | os.O_NOFOLLOW)
+    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    os.set_inheritable(lock, True)
+    try:
+        cache_ready()
+        return
+    except (ConnectionRefusedError, FileNotFoundError):
+        os.execl("/usr/bin/git", "git", "credential-cache--daemon", str(path))
 
 
 def token_for(repo):
     location(repo)
     data = ("url=" + url(repo) + "\n\n").encode()
     try:
-        reply = run("git", *AUTH, "credential", "fill", data=data)
+        reply = run("git", *git_options(), "credential", "fill", data=data)
     except ValueError:
         raise ValueError("Use GitHub sign-in for this repository. Cache may have expired.") from None
     token = dict(line.split("=", 1) for line in reply.splitlines() if "=" in line).get("password", "")
@@ -157,7 +213,7 @@ def authenticate(repo):
     print("Short expiry. Read Contents, Actions and Metadata. For authorized workflow maintenance")
     print("use Issues and Pull requests read/write. Merges and releases belong to the owner.")
     print("Only for a separately approved push use Contents: Read and write.")
-    print("Git caches this credential in sandbox memory with a one-hour timeout.")
+    print(f"Git keeps this credential in sandbox memory for up to {cache_hours()} hours per store.")
     print("All processes in this sandbox can access it. Never paste a host credential.")
     require(sys.stdin.isatty(), "Private terminal required.")
     with warnings.catch_warnings():
@@ -167,7 +223,7 @@ def authenticate(repo):
     identity(repo, token)
     cache_ready()
     data = f"url={url(repo)}\nusername=x-access-token\npassword={token}\n\n".encode()
-    run("git", *AUTH, "credential", "approve", data=data)
+    run("git", *git_options(), "credential", "approve", data=data)
     require(token_for(repo) == token, "Cache unavailable. Check the sandbox Git installation.")
 
 
@@ -188,8 +244,7 @@ def clone(repo, public=False):
     path.parent.mkdir(mode=0o700, exist_ok=True)
     path.mkdir(mode=0o700)
     print("Cloning", repo, "using github.com:443. Inspect any interrupted clone in Shell.", flush=True)
-    args = ("clone", "--config", "credential.useHttpPath=true",
-           "--config", "credential.helper=" + CACHE, "--", url(repo), str(path))
+    args = ("clone", "--config", "credential.useHttpPath=true", "--", url(repo), str(path))
     if public:
         run("git", "-c", "credential.helper=", "-c", "http.followRedirects=false", *args, timeout=180)
     else:
@@ -238,7 +293,7 @@ def update(repo):
     upstream = git(path, "rev-parse", "--symbolic-full-name", "@{upstream}")
     require(upstream == "refs/remotes/origin/" + branch, "Expected matching origin tracking branch.")
     print("Fetching", repo, ascii(branch), flush=True)
-    run("git", *AUTH, "-c", "http.followRedirects=false", "fetch", "--no-tags",
+    run("git", *git_options(), "-c", "http.followRedirects=false", "fetch", "--no-tags",
         "--no-recurse-submodules", "origin", "refs/heads/" + branch + ":" + upstream,
         cwd=path, timeout=180)
     target = git(path, "rev-parse", upstream)
@@ -557,6 +612,11 @@ def test_push(repo):
 def main(action, repo="", *args):
     os.environ.update(GIT_TERMINAL_PROMPT="0", GIT_ASKPASS="/bin/false", UV_PYTHON_DOWNLOADS="never")
     os.environ.pop("UV_PYTHON", None)
+    if action == "lifetime":
+        print(cache_hours(repo or None))
+        return
+    if action == "session":
+        return launch_session(repo, *args)
     if action == "probe":
         print(json.dumps({key: probe(key) for key in repo.split(",")}))
         return
