@@ -1,5 +1,9 @@
 # NemoClaw / Hermes recovery — native Linux operator guide
 
+> **Historical evidence only.** Superseded by the Issue #20 greenfield Agent
+> Configs Fast Track. Do not execute the former migration, recovery or setup
+> commands. For current operations see [operator guide](operator.md).
+
 This guide applies to the independent Ubuntu Linux installation with
 **rootless Podman**, upstream NVIDIA NemoClaw/OpenShell, and Hermes.
 The Windows host, optional WSL distribution bootstrap, local inference

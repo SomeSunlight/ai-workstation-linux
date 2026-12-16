@@ -1,5 +1,9 @@
 # Fresh NemoClaw v0.0.145 WSL qualification — Issue #6
 
+> **Historical evidence only.** Superseded by the Issue #20 greenfield Agent
+> Configs Fast Track. Do not execute the former migration, recovery or setup
+> commands. For current operations see [operator guide](operator.md).
+
 This is a **side-by-side first installation**, **not** an upgrade or repair of
 an existing sandbox or registered distribution. The official NVIDIA source
 installer remains the only NemoClaw installer, selected by the exact AIW pin.

@@ -1,0 +1,29 @@
+{
+  "tag": "v0.1.0",
+  "commit": "7b93b56dfe019213106c6a9d231055b8dec0a718",
+  "openshell": "0.1.10",
+  "archives": {
+    "linux_amd64": "1b41881eb5faba613d21df8558a047c3855b1081b9110a422fe5842ea6691890",
+    "linux_arm64": "e402418bd8e477bbba66480dc35fd8d55d4427aae2bded62667172101c270bf0"
+  },
+  "images": {
+    "codex": "ghcr.io/nvidia/nemoclaw/v1/codex@sha256:6f6b962f210e30ee0b125f42ca174c3e05c148d4d95476a9a7eb110b4a15d63d",
+    "hermes": "ghcr.io/nvidia/nemoclaw/v1/hermes@sha256:afc4eef5866e2d717fd9a2e7d2d28368b8adde107770af030f9863140a1a2359"
+  },
+  "openshell_packages": {
+    "amd64": "a0aac37b56683ba249cb281fcc99edbedc847381e1ae607e0d49b5cb7415a2db",
+    "arm64": "6df9429e13ac5a66569bb8a2e87de0e093a4a111cfbcb2217c08e445e81e8ea5"
+  },
+  "openshell_images": {
+    "sandbox": "quay.io/ai-openshell/sandbox@sha256:32464032861d3efa30259099a6a9c5541f6b3a5b6bef4eb273d70a7e5d7e994d",
+    "supervisor": "quay.io/ai-openshell/supervisor@sha256:3bfb2f5a145a9e93495870682bf5fda242df76e0f3017a9279355e7606fbf3f2"
+  },
+  "codex": {
+    "tag": "rust-v0.177.4",
+    "archives": {
+      "amd64": "5723c51c71532ed4b14f842a1378b1662ec893164613f639aa61a6bdb13248e9",
+      "arm64": "708fa553af00bb0ced3695b4d461517a27274aa95bb0d4431061e71f962c0f94"
+    },
+    "base_image": "ghcr.io/nvidia/openshell-community/sandboxes/base@sha256:c2a43bb0d765774e2790b3babfb20997bb2eac7b4bf4c6d7d8661e99817bf904"
+  }
+}

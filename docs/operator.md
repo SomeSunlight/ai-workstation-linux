@@ -1,287 +1,368 @@
-# Operating the independent Linux workstation
+# AI Workstation Linux operator guide
 
-This repository owns the **Linux host** installation and operator entrypoint
-for rootless Podman + upstream NVIDIA NemoClaw/OpenShell/Hermes.
-It does not run or configure Windows, WSL images, Speedy, Dispatcher,
-DPAPI or any other native Windows service.
+Use Ubuntu 26.04 on native Linux or the single dedicated WSL distribution
+`AIW-Linux`. Never run the installer in Ubuntu-24.04 or a productive Windows
+AI Workstation environment. No migration or legacy recovery is supported.
+Keep the checkout on Linux storage. The Windows launcher is reviewed separately.
 
-## Commands
+## Host setup
 
-```bash
-./install.sh --version             # local release + branch@commit[, dirty]
-./install.sh status                # read-only; no sudo or package changes
-./install.sh verify                # read-only Ubuntu, Podman and pinned CLI checks
-bash bin/aiw-nemo --version        # Linux Nemo operator revision
-bash bin/aiw-nemo                  # interactive NemoClaw/Hermes operator
-./install.sh register-cli          # one-time user-local registration; no sudo
-aiw                                # launch the menu explicitly from any directory
-```
-
-Network addresses, Podman host aliases and before/after snapshots are
-available through `aiw network`. The regular status/menu reads this
-inventory only; the separate disposable network test requires an
-**explicit `--probe`**, and never modifies the Hermes sandbox. For exact
-private snapshot commands, read the
-[controlled recovery and restart qualification](restart-qualification.md).
-
-The operator menu delegates to **upstream** `nemohermes` commands.
-From the Windows penguin shortcut, enter WSL, type `aiw` and choose:
-
-1. **My Hermes sandboxes:** Select one from the official NemoClaw registry
-   by **number**, showing provider, model and the last reported phase.
-   Selected-sandbox actions are **new chat**, **continue latest Hermes
-   conversation**, **list/resume another conversation**, **start stopped
-   sandbox**, **stop sandbox while keeping data**, **open sandbox shell**,
-   **full status** and **advanced recovery**.
-2. **Create another sandbox:** The official NemoClaw Hermes onboarding
-   wizard, including its provider/security-policy selection. This is *not*
-   required to start an existing sandbox.
-3. **Shared gateway:** Observe gateway/Podman socket and the native
-   sandbox-to-host address; explicitly prepare it, start or stop the
-   shared gateway. Stop requires typing `STOP` because all sandboxes
-   depend on this service.
-4. **Advanced:** Host health, installer verification, network inventory,
-   official NemoClaw help and *onboarding* resume (not chat resume).
-
-When a user selects **New conversation**, **Continue latest conversation**,
-**List other conversations**, or **Open sandbox shell** on a **Stopped** sandbox,
-the operator explains that the sandbox is not running and asks:
-
-```text
-Sandbox <name> is stopped. Its files and agent conversations are preserved.
-Start this sandbox before continuing the most recent Hermes conversation? [y/N]
-```
-
-Only an explicit yes starts that *selected* sandbox using the already
-qualified native-Podman host-address check and official upstream lifecycle.
-The subsequent Hermes/session action runs **only after** a fresh upstream
-status reports `Ready`. Declining changes nothing; `Error` and unknown
-phases never trigger an automatic restart. This is general sandbox
-preparation, separate from Hermes-specific conversation resume.
-
-An upstream status JSON gives the selected sandbox phase. **OpenShell
-`Error` is not `Stopped`**; the operator blocks attempts to start or
-recover it. Unknown phases block startup rather than guessing. The compact
-menu never prints the whole security policy; full vendor status remains an
-explicit action and may include private details.
-
-**Lifecycle distinction:** `q` exits AIW into the Linux shell;
-`/quit` exits a Hermes *conversation*, not its Sandbox; `start`
-starts an existing *stopped sandbox*, not a conversation or the common
-gateway; `stop` stops only that sandbox and preserves its upstream
-data. Several sandboxes may run concurrently and separate Linux penguins
-can attach to different ones.
-
-**Resume:** The menu requests the official in-sandbox
-`hermes --resume latest` through the NemoClaw interactive exec bridge.
-No IDs or session catalogue are stored by AIW. If the installed
-OpenShell/terminal does not render this interactive exec correctly,
-use **Open sandbox shell** and type `hermes --continue` inside; this
-was previously verified. The **direct Hermes session resume** has been live-qualified: after a
-full Windows reboot and a separately approved sandbox start, the owner
-resumed the exact previous session ID. The later **one-step menu offer**
-to start a Stopped sandbox first now has both offline mock/CI coverage
-and a **successful owner-reported live test of `Continue most recent
-conversation`** (2026-11-22). No new vendor or AIW session registry
-is involved.
-
-**No AIW-owned sandbox registry, background supervisor, custom
-backup engine, automatic rebuild/destroy or network-policy bypass**
-is introduced. Cancellation (Enter/0) never mutates the vendor runtime.
-
-To inspect a sandbox and its current session attachments without making
-changes, use:
-
-```bash
-export PATH="$HOME/.local/bin:$PATH"
-export NEMOCLAW_GATEWAY_RUNTIME=podman
-nemohermes list --json
-nemohermes <sandbox-name> status
-```
-
-**Avoid sharing JSON fields containing hostnames, internal URLs, user paths
-or credentials.** The vendor redacts recognized credentials but logs are
-not a safe way to share all local infrastructure details.
-
-## One command, two entry directories
-
-`./install.sh register-cli` registers a collision-protected
-`~/.local/bin/aiw` executable pointing to **this exact Linux checkout**.
-It is idempotent, uses no sudo, and neither touches NemoClaw nor changes
-shell profiles. If another command already owns the name, it stops rather
-than overwriting it. Log in to a new shell so `~/.local/bin` is on PATH,
-or use `export PATH="$HOME/.local/bin:$PATH"`.
-
-The **Windows project** provides two NemoClaw desktop icons through
-[merged PR #84](https://github.com/SomeSunlight/ai-workstation/pull/84).
-One opens a *real WSL Linux shell* in
-`~/ai-workstation-linux`, the other in `~`. Neither starts the menu
-automatically. Inside either shell, type `aiw` to open the menu.
-`q` returns to that Linux shell; type `exit` explicitly to close WSL.
-The older one-click icon that ran `bash ./bin/aiw-nemo` as a one-off
-WSL process does **not** have this behavior and can return straight to
-Windows PowerShell when the menu quits.
-
-The reliable manual entry from Windows PowerShell uses an **absolute**
-Linux home path; in the observed Windows environment,
-`--cd ~` unexpectedly retained the Windows current directory:
-
-```powershell
-wsl -d AIW-Nemo -u moresunlight --cd /home/moresunlight
-```
-
-The operator has already used the **project penguin** to enter WSL
-and resume Hermes after Windows reboot. This qualifies the shell entry
-point, **not** the separate pinned production handoff still pending in
-[Windows PR #85](https://github.com/SomeSunlight/ai-workstation/pull/85).
-Do not apply that remaining cutover implicitly.
-
-## Windows restart: preflight before creating another Error sandbox
-
-A full Windows reboot may remove NVIDIA's native Podman host-loopback
-address `169.254.2.2/32`, even though the user-systemd
-`nemoclaw-openshell-gateway.service` is already active and listening on
-8080. Registered Podman containers still map `host.openshell.internal`
-to that missing address. A policy fetch then fails five times and OpenShell
-can leave the sandbox in sticky `Error`. The four-stage controlled
-reproduction and exact NVIDIA source cause are preserved in
-[Linux Issue #3](https://github.com/SomeSunlight/ai-workstation-linux/issues/3).
-
-**Safety contract for AIW actions:** Read-only startup shows whether
-the address exists on Linux `lo`. Before **starting a stopped sandbox,
-launching Hermes or resuming a conversation**, AIW verifies the upstream
-sandbox phase and the host address. If it is missing, AIW asks permission
-to run NVIDIA's exact bounded host preparation:
-
-```bash
-sudo -- ip address replace 169.254.2.2/32 dev lo
-```
-
-The operator explicitly approves a possible sudo password prompt;
-AIW then verifies the interface assignment. If it conflicts, cannot
-be inspected or permission is declined, **no sandbox start/launch is
-attempted**. A stopped shared gateway must be started separately under
-**Shared gateway**. No address is changed at *menu startup*, no Podman
-container metadata is rewritten and no already-`Error` sandbox is
-automatically resurrected. **Direct** use of `nemohermes` bypasses
-the AIW guard.
-
-For a non-interactive read-only check use `aiw gateway status`;
-`aiw gateway prepare` explicitly requests interactive approval.
-The preparation lasts until the Linux network stack next resets; it is
-*not* a new boot service. Existing data in an `Error` sandbox is not
-necessarily lost; keep it unless a later explicit vendor cleanup is
-approved. For source-level evidence and safe upstream follow-up see
-[Issue #3](https://github.com/SomeSunlight/ai-workstation-linux/issues/3).
-
-The recurring Node SQLite `ExperimentalWarning` category is suppressed
-only for NemoClaw child processes (`NODE_OPTIONS=--disable-warning=ExperimentalWarning`).
-Other warnings and errors are not suppressed. The separate Speedy
-Dispatcher remains outside this Linux operator's authority.
-
-## Explicit installation on a clean Ubuntu 26.04 host
-
-```bash
+```sh
 ./install.sh install
+export PATH="$HOME/.local/bin:$PATH"
+./install.sh verify
+aiw
 ```
 
-The install action requires a confirmation and Linux sudo authentication.
-It installs the reviewed Ubuntu Podman package, a pinned uv/Ansible
-automation environment and the exact upstream NemoClaw Git revision.
-It **defers official NemoClaw onboarding**, which is the only supported
-way to create/configure Hermes and its OpenShell policies. It never
-destroys or rebuilds an existing sandbox. The systemd user Podman socket
-must pass the rootless/cgroups-v2/Netavark checks.
+Host install uses signed Ubuntu packages, rootless Podman 5+, systemd user
+socket and lingering. It does not install or run an agent. Read-only status
+and version do not create resources. Long host/setup operations report steps
+and periodic progress, with private timestamped journals in
+`~/.local/state/aiw/logs` containing fixed step names and exit codes only.
+Before each privileged host operation, AIW checks sudo credentials and, if
+needed, explicitly asks for the Linux password without a progress heartbeat.
+Monitored privileged commands use non-interactive sudo and fail rather than
+opening a hidden password prompt. Vendor output and interactive authentication
+are not captured by AIW.
+Codex package installation follows the same sudo boundary. Vendor setup and
+Hermes apply own the foreground terminal without AIW heartbeats. Noninteractive
+stages announce work and start periodic feedback after two seconds.
+Rerun an interrupted explicit installation; unknown files or configurations
+are not overwritten. Inspect the relevant user service journal on failure.
+Never share credentials, device codes or unfiltered logs.
 
-The independent installer **passed** a clean WSL Ubuntu 26.04
-host trial on 2026-11-19: Ansible completed without failures,
-NemoClaw v0.0.144 was installed, and `./install.sh verify` passed.
-**Native bare-metal Ubuntu remains untested.** Separately, the owner
-successfully used the existing `AIW-Nemo` environment to onboard
-a new `testhermes03` sandbox and qualify its Windows-reboot recovery;
-this does not qualify an end-to-end new Hermes sandbox onboarding
-*on the clean-room installation*. Do **not** run the host installer
-on existing working `AIW-Nemo` merely to update the source.
+## Codex (ChatGPT subscription)
 
-## Security and persistence
-
-The repository contains install **specifications**, not secrets,
-user-specific hostname/IP values, runtime sessions, or workspace files.
-Keep credentials in the upstream gateway or your password manager.
-Never copy private credentials, the entire WSL home, or `~/.nemoclaw`
-into Git. Allowing one trusted private Dispatcher host must remain
-an explicit, narrow operator decision; do not disable DNS pinning/SSRF
-protections or make a blanket private-network exception.
-
-The November 20 owner incident demonstrates a stopped Hermes sandbox
-that was subsequently stuck in OpenShell `Error`: the persisted
-Podman host alias no longer matched the reachable host-gateway alias
-after Windows/WSL reboot, so OpenShell policy fetch repeatedly failed
-and the container exited 1. The concrete evidence and **bounded
-owner-approved recovery gate** are in
-[controlled recovery and restart qualification](restart-qualification.md).
-Do not treat `recover`, a host gateway restart or `podman network reload`
-as a proven repair of stale `HostConfig.ExtraHosts`. The full native Hermes ZIP has been encrypted off WSL; **no application
-import or in-place rescue of the two Error-phase sandboxes was tested**.
-A different sandbox, `testhermes03`, **did pass a complete Windows
-reboot**, explicit NVIDIA host-address restoration, `Ready` status
-and preserved Hermes conversation history. Do not conflate this
-successful restart with a verified ZIP restore or an automatic boot fix.
-
-A clean shutdown/restart is not a rebuild. Use upstream
-`status -> stop -> status -> start -> launch` **only after**
-verifying that the specific running sandbox can safely be interrupted.
-For unavailable gateways/forwards use upstream `recover` after
-diagnosis. A forced crash test follows successful routine restarts, not
-the other way round.
-
-## Owner acceptance: live Hermes data safety
-
-Before any destructive migration or experimental recovery of the existing
-`testhermes01` sandbox, follow the [Hermes native backup and transfer
-guide](hermes-data-safety.md). The owner has successfully created and
-CRC-verified the official full Hermes ZIP and protected an encrypted
-copy on another Windows drive (2026-11-20; physical disk independence not verified). Never publish
-configuration, environment files, logs, credential archives or
-sensitive inventories.
-
-## Operational acceptance and deferred improvements (2026-11-22)
-
-- **Passed live:** owner used `testhermes03` with the pinned
-  NemoClaw/OpenShell stack; stopped it, restarted Windows, observed
-  the missing native-Podman host address, explicitly approved its
-  restoration, started the existing sandbox and resumed the **same
-  Hermes conversation**. The retained transcript does not separately
-  demonstrate a new, post-restart inference answer.
-- **Passed live (owner report, 2026-11-22):** the final PR #5
-  `Continue most recent conversation` workflow was used successfully.
-  Its generic sandbox-readiness helper offers to start a **Stopped**
-  sandbox only on explicit approval, reuses NVIDIA's host preflight,
-  checks fresh upstream `Ready`, and then invokes the agent action.
-  Offline tests cover declined approval, missing host alias and Error
-  phase. No automatic background startup or additional registry.
-- **Follow-up, not a PR #5 blocker:** NVIDIA upstream fix and regression
-  test ([Issue #3](https://github.com/SomeSunlight/ai-workstation-linux/issues/3)),
-  reviewed NemoClaw upgrade from current v0.0.144 pin,
-  Windows launcher revision warning/pinned handoff and the
-  missing `tirith` scanner observed inside Hermes.
-- **Design boundary:** a future multi-agent operator should reuse the
-  generic *selected sandbox readiness/start* step, while keeping
-  Hermes conversation handling an agent-specific adapter. No
-  parallel AIW sandbox/session registry is justified.
-
-## Explicit private inference host consent
-
-Choose **Create another Hermes sandbox** or **Resume interrupted onboarding** as usual. Before the upstream wizard starts, AIW displays the effective trusted-host list (or none), explains private DNS consent, and offers Enter to continue, 1 to review/change, or 0 to cancel. Interactive direct CLI onboarding shows the same review; noninteractive direct calls do not prompt. You can also run `aiw-nemo trusted-hosts` separately. Enter only exact DNS hostnames you control, separated by commas, and confirm the displayed list with `y`. Enter keeps the existing list; `-` followed by confirmation removes it. No DNS lookup grants trust automatically. A private DNS answer can require this narrow upstream SSRF exception; it does not disable DNS pinning, TLS or other upstream checks.
-
-AIW stores only the approved list in `~/.aiw-private-inference/hosts` (directory 0700, file 0600). Both `aiw-nemo onboard` and `aiw-nemo onboard --resume` load it in new shells. An explicitly supplied `NEMOCLAW_TRUSTED_PRIVATE_HOSTS` replaces the saved list for that invocation, including an empty value; it is validated and never saved automatically. Invalid or unsafe configuration blocks onboarding. Use the onboarding review or `aiw-nemo trusted-hosts` to inspect or replace the list. No changes are made to existing sandboxes or policies. Removing consent affects future onboarding, not already registered policies.
-
-This is independent of the Podman callback alias `169.254.2.2/32` after a reboot. For direct `nemohermes` outside AIW, explicitly set the environment yourself (replace the example with your approved hostname):
-
-```bash
-export NEMOCLAW_TRUSTED_PRIVATE_HOSTS=inference.example.test
-export NEMOCLAW_GATEWAY_RUNTIME=podman
-nemohermes onboard --no-gpu
+```sh
+aiw codex install my-codex
+aiw codex status my-codex
+aiw codex shell my-codex
 ```
 
-AIW does not modify shell startup files. Credentials remain exclusively in the upstream wizard.
+The official NVIDIA Codex image contains a Fabric SDK adapter, not the
+standalone TUI and Git. That SDK image also returned registry authorization failure in CI. The native
+Codex path extends the previously owner-tested, digest-pinned official
+OpenShell Community base, adding the pinned standalone Codex and uv.
+No custom gateway or inference provider is introduced. The Agent Configs v0.1.0 schema requires
+an inference route and only declares API-key authentication; its SDK runtime
+does not resume prior native threads. Therefore Codex uses the matching
+official OpenShell 0.1.10 package directly, not a fabricated inference route
+or API-key fallback. Its mTLS user gateway uses port 17670, separately from
+Hermes's managed gateway (17681). Both run inside the same Linux distribution.
+No host workspace, SSH agent, runtime socket or Windows filesystem is mounted.
+
+Before login, inside the sandbox shell verify `codex --version`,
+`git --version`, `uv --version`, `test ! -e /mnt/c`,
+`test ! -S /run/podman/podman.sock`, and that
+`curl -f https://example.com` is denied. Exit the shell normally.
+Inspect effective policy using the upstream CLI:
+`aiw codex policy my-codex`.
+Do not approve unrelated domains. The policy uses explicit binary/host
+allowlists and requires Landlock, and leaves application TLS verification
+enabled (TLS inspection skipped for end-to-end HTTPS).
+
+```sh
+aiw codex login my-codex
+aiw codex login-status my-codex
+aiw codex chat my-codex
+aiw codex resume my-codex
+aiw codex stop my-codex
+aiw codex start my-codex
+aiw codex resume my-codex
+```
+
+Initial gateway setup waits for a successful authenticated native sandbox list,
+not merely systemd active or certificate presence. It gives periodic feedback,
+uses bounded probes, and fails after 30 seconds (plus the final bounded probe)
+without writing the setup receipt or creating a sandbox. Retry the same named
+install after diagnosis; do not reset or reinstall a healthy gateway.
+
+Device login must be enabled in the owner's ChatGPT security settings if
+required. Accept the stated boundary only after negative isolation tests:
+in-sandbox agent processes can read Codex's own OAuth material. No host
+credentials are copied. Codex runs with outer OpenShell enforcement and
+on-request approvals because nested Bubblewrap failed in earlier experiments.
+The main sandbox process is detached sleep; interactive access always uses
+independent exec, never connect. Stop/start retains the managed workspace
+volume including /sandbox/.codex and /sandbox/workspace; confirm on target
+before relying on it. Destroy/replacement is not retention or recovery.
+No automatic start/rebuild/delete on chat or resume. For an Error phase,
+record sanitized diagnostics; do not patch the database.
+
+Qualify scoped Git HTTPS authentication inside the sandbox, with a dedicated
+repository token and branch, native clone, dependency downloads, tests,
+commit and push. Keep token out of commands/logs; never mount host credentials.
+Check the same files, Git commit and Codex session after stop/start, WSL
+termination and Windows restart. Verify negative network/host access again.
+Do not use a production ContextCanon workload before acceptance.
+
+## Development in a named Codex sandbox
+
+In all cockpit menus, use **0** to go back one level or exit at the top.
+Actions leave the current menu open even on cancellation or failure.
+When a state change removes the current menu, AIW refreshes the available
+actions, for example after stopping the selected sandbox.
+
+Use **OpenShell + Codex** and create a sandbox when you need it. Group only
+mutually trusted repositories. Create a separate sandbox for unrelated tools.
+Nothing scans your GitHub account or clones other repositories. The dev2
+image uses the existing Codex and uv pins, Python 3.12 alongside the base
+Python, build tools, jq, ShellCheck and SHA-256 pinned Node 24.11.1 with npm.
+Ubuntu packages follow the signed distribution archive at build time.
+Existing images, policies and sandboxes are never upgraded in place.
+
+1. Review the [base policy](../agents/codex/policy.yaml). Only select npm
+   when needed. The [Node variant](../agents/codex/policy-node.yaml) adds only
+   `/opt/node/bin/node` to `registry.npmjs.org:443`. No wildcard or automatic
+   approvals. For CLI creation append `--allow-npm` to the install command.
+2. Open **Diagnostics and monitoring → Effective policy** and **Gateway monitoring**. The dashboard
+   targets `aiw-codex/default` and shows the whole workspace. Check the
+   requesting sandbox and binary before any manual decision. Live logs and
+   policy are scoped to the selected sandbox. TLS skip leaves certificate
+   verification to the application. Do not expect decrypted HTTP paths or
+   payloads in the dashboard. An allowed host can receive data, even when
+   only particular repositories were selected.
+3. Under **Diagnostics and monitoring**, run **Check host exposure offline**
+   and inspect mounts separately. Then choose **Probe example.com denial**.
+   Reject any request for example.com. Compare the curl exit, HTTP status
+   and proxy CONNECT result with the gateway logs. An HTTP 403 alone or
+   exit 7 with HTTP 000 leaves the cause unproven. Choose device login
+   under **Sandbox administration**, enable device codes in ChatGPT
+   security settings if necessary and complete the native prompt in your
+   browser. No callback port is opened. Keep codes out of logs and chat.
+4. Use **Work on a project → Clone public repository** with `OWNER/REPO`.
+   Public clones require no token. For private projects choose **Clone private
+   repository**. Checkouts live in `/sandbox/workspace/OWNER/REPO`.
+   Choose **Workspace root conversations** for previous root sessions.
+5. For authenticated work use **Repository settings → GitHub authentication**.
+   AIW also offers sign-in when an operation needs it. You can decline.
+   After signing in, confirm once to continue a safe operation. If a change
+   was submitted or its outcome is unclear, inspect GitHub before acting
+   again. Public reads and public clones can run without signing in.
+   Prepare a short-lived fine-grained PAT limited to the intended repositories.
+   Use Contents read for cloning, Actions and Metadata read for visibility,
+   Issues and Pull requests read/write for authorized maintenance and Contents
+   read/write for authorized pushes. Check grants in GitHub yourself.
+   Enter the token value only at the hidden sandbox prompt. Never put it in
+   chat, URLs, shell commands or files. All sandbox processes share this trust
+   boundary. Use **Set Git author** for the repository-local noreply identity.
+6. The launcher keeps a dedicated OpenShell exec running the foreground Git
+   cache daemon in the selected sandbox. A separate exec verifies retrieval
+   after login. **Verify GitHub access** checks repository metadata, Git,
+   Issues, Pull requests and Actions reads.
+   The sandbox status indicates at least one cached sign-in. The project
+   status only checks the selected repository path. Both are local snapshots.
+   Expiry and clearing can look identical. No status proves write permission.
+   Choose **Sandbox administration → Advanced administration** for 1, 8
+   or 24 hours and more details. Git caches by HTTPS repository path
+   with an eight-hour default timeout per store. Authenticate again after expiry, daemon loss or
+   sandbox restart. **Sandbox administration → Clear sandbox GitHub cache**
+   clears all entries in that sandbox. Revoke the PAT on GitHub when done.
+   **Development environment** provides complete and individual checks
+   plus a tool inventory. Offline programs use private temporary directories
+   and a clean tool environment.
+   The dev2 image makes the copied /opt toolchains root-owned. Older images
+   keep their original ownership and still require read-only policy enforcement.
+   Run project-specific installs and tests in **Open project shell** only
+   after reviewing project instructions and trusting the code.
+7. Select a project to start, resume or pick a conversation in that checkout.
+   No checkout is updated on launch. **Git operations → Select branch**
+   offers local branches and known origin branches. Update requires a clean,
+   attached branch tracking its matching origin branch. Local commits ahead
+   of origin, divergence, unexpected remotes, interrupted operations or
+   untracked changes block integration. Fetch may update tracking refs.
+   Nothing stashes, resets, rebases or deletes local work. Inspect interrupted
+   clones in the sandbox shell.
+8. Only on a separately approved disposable project, grant Contents write
+   and authorize the exact generated test ref. This publishes the existing
+   remote default HEAD under a new name with a create-only lease. It can
+   trigger workflows. Review **GitHub Actions for HEAD** by branch and SHA.
+   No automatic branch deletion, merge or release. Revoke the write token.
+
+Use `aiw codex ACTION NAME OWNER/REPO` for `auth`, `access`, `clone`,
+`public-clone`, `project-shell`, `author`, `repo-status`, `branch`, `switch`,
+`update`, `test-push`, `actions`, `chat`, `resume` and `sessions`. Use just
+the sandbox name with `repos`, `logout`, `isolation`, `denial`, `policy`, `logs`
+and `follow`. Use `aiw codex monitor` for the dedicated gateway.
+
+### Development preflight
+
+Choose **Development environment → Run complete development preflight**
+or use `aiw codex preflight NAME`. No repository or sign-in is needed.
+AIW exercises Git, Python/uv and Node/npm, then checks the approved
+network destinations, host exposure and negative egress. Reject any
+request for example.com. Network checks look for explicit executable
+and destination pairs on port 443 in the effective sandbox policy.
+Missing optional grants result in SKIPPED. An unreadable policy blocks
+positive network checks. Local checks still run.
+
+**Show details** expands the results without rerunning anything.
+**Repeat unsuccessful checks** refreshes only FAIL and BLOCKED rows
+and retains all other results. Use **Run individual checks** to run one
+row, including just Python or Node without Git. **Show installed
+development tools** or `aiw codex installed NAME` lists installed
+versions and paths, including discrepancies with PATH resolution.
+
+The following CLI checks also work in an empty sandbox.
+
+- `aiw codex tools NAME [git|python|node|all]` runs offline fixtures.
+  The default is all. Each selection includes Git. Check the printed PATH
+  resolution against the fixed paths used for the fixtures.
+- `aiw codex network NAME github` checks public HTTPS without credentials.
+- `aiw codex network NAME python` verifies the idna 3.10 wheel digest
+  using protected Python. uv separately resolves the wheel with a dry run
+  in a temporary virtual environment. No project or system install occurs.
+- `aiw codex network NAME node` pings npm only on explicit selection.
+  Use it only with the approved npm profile.
+
+PASS records the indicated observation. FAIL indicates a failed check.
+BLOCKED means evidence or a prerequisite is missing. SKIPPED means a
+check was omitted by selection or because another check blocked it.
+Review effective policy with `aiw codex policy NAME` before investigating
+failures. No diagnostic changes policy or authorizes requests.
+
+For the denial probe AIW records the curl PID and its execution interval.
+It queries the dedicated gateway for the named sandbox's recent supervisor
+logs and requires an exact OCSF transparent TCP policy denial for that
+PID, /usr/bin/curl and example.com:443 inside the interval. It rechecks
+sandbox identity and revision before reporting PASS. Connection errors,
+a standalone 403, missing or delayed events, unmatched PIDs or changes
+of identity cannot establish a denial. Check **Diagnostics and monitoring**
+for the effective policy and logs. Do not infer full host isolation from
+one matched denial. Raw log lines are excluded from the report.
+
+Use `aiw codex lifetime NAME` to see the sandbox preference and
+`aiw codex lifetime NAME 1`, `8` or `24` to set it in hours. Only the
+duration is saved in `/sandbox/.aiw-github-hours`. It applies to future
+credential stores and newly opened shell and Codex sessions. REST reads
+share Git's memory cache. Git may store a credential again after a
+successful authenticated operation. Changing the preference alone leaves
+existing entries alone. Clear and sign in again for an immediate change.
+
+For Issue and PR maintenance use
+`aiw codex github NAME OWNER/REPO METHOD RESOURCE`. Examples include
+`GET issues/20`, `GET pulls/21`, `POST issues/20/comments` and
+`PATCH pulls/21`. POST and PATCH take a one-line JSON object at the
+terminal and require confirmation. Use the project shell for an ordinary
+fast-forward push only after showing branch, SHA, diff summary and exact
+target ref and obtaining separate authorization. Verify remote SHA and CI
+afterward. The disposable probe serves a different purpose. Only the
+owner merges or releases.
+
+## Hermes (native Agent Configs)
+
+Before downloading the NemoClaw archive AIW probes the resolved GitHub CLI
+and records its path and version. If attestation verification is missing,
+AIW downloads a private, architecture-specific GitHub CLI 2.83.2 from the
+official release, verifies its pinned SHA-256 and extracts only gh in the
+private staging directory. The system installation stays untouched.
+With no host login AIW downloads public Sigstore bundles from GitHub by
+artifact digest and verifies both with gh against NVIDIA/NemoClaw. An
+authenticated host can use native online verification directly. API limits,
+missing signatures, digest mismatches or verifier failures stop installation.
+Inspect the retained stage and retry explicitly. Never bypass verification.
+
+
+```sh
+aiw hermes configure my-hermes
+aiw hermes apply
+aiw hermes status my-hermes
+aiw hermes chat my-hermes
+```
+
+Configure installs the verified v0.1.0 bundle (GitHub CLI attestation may
+require interactive GitHub authentication) and creates private desired state
+with stable UID, official Hermes image, rootless Podman and OpenRouter model
+of your choice, or a user-approved private Dispatcher HTTPS OpenAI-compatible
+base URL and model. The Dispatcher credential is referenced as
+`AIW_DISPATCHER_API_KEY` and entered only at the native hidden prompt.
+Do not disable certificate checks: both the host and the OpenShell supervisor
+must trust the endpoint's certificate chain. Private DNS, reachability,
+TLS, authentication and inference need actual qualification. It does not deploy. Apply pulls the pinned image, displays
+the upstream plan and requires confirmation. Enter the selected provider's credential
+only at the vendor's hidden prompt. The native CLI owns credentials and
+runtime state. The terminal interface is experimental upstream; each attach
+starts a new conversation, not a guaranteed resume of a previous one.
+Initial apply is allowed only before any native state
+directory exists. The first apply already includes a preview. `aiw hermes plan` and the pre-apply preview use a unique private scratch directory, never the authoritative `.nemoclaw` directory. Successful previews clean their own disposable scratch; failed or interrupted previews retain it for diagnosis and do not prevent retry. Only explicit initial apply receives the authoritative state directory. Existing or interrupted state is
+inspection-only pending lifecycle qualification. Replacement can delete
+unmounted state. Owner must qualify Hermes availability and retained history.
+
+## Independent Open WebUI
+
+`aiw open-webui install`, `start`, `open`, `status`, `stop`.
+The inactive-service menu labels `open` explicitly as **Start and open in browser**.
+See [Open WebUI](open-webui.md). Its image, unit, data volume, and update
+workflow are independent of agent setup. It uses only loopback port 3000.
+
+## Qualification boundary
+
+Source and GitHub Actions verification are distinct from actual runtime
+checks. CI builds and runs the native Codex image without OpenShell, pulls the
+pinned Hermes image, verifies vendor artifacts and lints the policy.
+Installation of the gateway package, gateway mTLS, actual sandbox policy
+enforcement, interactive login, inference and reboot persistence must pass
+on the target WSL host. No automatic merge or live production changes.
+
+## Sandbox-first cockpit
+
+The top-level menu separates OpenShell + Codex, Open WebUI and
+NemoClaw + OpenShell. Choose a sandbox by number; the name comes
+from the native gateway inventory, never a second AIW registry. Codex
+creation requires a user-selected name. Direct actions take that explicit
+name. Creating a second Codex sandbox does not replace an existing name.
+Start and stop require the matching upstream phase, and verify the resulting
+phase. Unknown state blocks mutations.
+
+Transfers use native OpenShell upload/download, not a host mount. Select a
+file or directory, an absolute Linux path and an absolute sandbox path
+below /sandbox (normally /sandbox/workspace). Review source and destination
+and explicitly authorize potential overwrites. Native upload respects
+Git ignore rules; never upload unrelated private data or credentials.
+Native download enforces its workspace boundary. Download places data into
+the selected local destination according to vendor directory semantics.
+No automatic sync or execution.
+
+Hermes parity is not yet qualified. The current Fabric terminal starts a
+new session. Retained native home/session data does not imply reattachment.
+The operator must not infer Fabric readiness solely from OpenShell Ready,
+or invoke an implicit apply to restart an agent. Additional live sandboxes, native resume and Dispatcher qualification
+remain open in [#22](https://github.com/SomeSunlight/ai-workstation-linux/issues/22).
+
+### Remaining Hermes architecture gate
+
+Named local Hermes deployments support OpenRouter or an explicit Dispatcher
+endpoint. Multiple live deployments and managed lifecycle are not yet exposed. The pinned Hermes v0.22.7 renderer implements native
+`/sessions` and `/resume` through session RPC; see
+[session commands](https://github.com/NousResearch/hermes-agent/blob/v0.22.7/ui-tui/src/app/slash/commands/session.ts).
+This is a candidate for continuation within the managed Fabric terminal,
+not evidence that the deployed Fabric backend supports same-session resume
+across stop/start. Do not launch a second unmanaged Hermes process or copy
+Fabric credentials to simulate parity.
+
+A shared desired-state document supports up to 32 sandboxes but apply
+recomputes a plan for the entire deployment and may replace an existing
+sandbox. The published v0.1.0 CLI has no create-only or saved-plan apply
+option. A separate native deployment per sandbox isolates reconciliation,
+but changes the gateway/port topology unless an external shared gateway
+can be qualified. The choice needs explicit architectural review before
+multi-Hermes creation or restart is presented as non-destructive.
+
+### Native deployment authoring
+
+The owner chose native multi-deployment support, not a mandatory deployment per sandbox. Entering NemoClaw + OpenShell with no deployments initializes the first local deployment configuration (proposed name `default`); it must not implicitly start a gateway, create a sandbox or apply a deployment. Subsequent deployments are explicitly named. Display only `Current Deployment: <name>` and the numbered sandboxes of that deployment. `Switch / manage deployment` opens numbered deployment selection, creation, switching and renaming, following the same interaction pattern as sandbox selection. Remember the current selection across cockpit invocations as a preference, not a registry. Never display every deployment and sandbox simultaneously. A deployment can contain multiple named sandboxes and shared or individual policies. Native UUID and state remain stable when changing the visible name; safe native rename must be qualified. Scope every operation to the selected deployment and sandbox. No separate authoritative registry, automatic reconciliation or destructive recovery. The main menu separates `OpenShell + Codex`, `Open WebUI`, and `NemoClaw + OpenShell`, with independent host/diagnostic access. Only the NemoClaw area has a deployment selector. Both agent areas use consistent numbered sandbox interaction, but retain their separate native backends. Open WebUI and host actions remain independent.
+
+Use **harness** for the agent framework/runtime (Hermes, Codex, future Goose); an agent is a configured instance of a harness, a sandbox is its isolation boundary, and a session is a conversation or work sequence. Direct OpenShell Codex subscription mode stays independent; native Agent Configs membership is not required. The pinned schema requires at least one sandbox and selected inference provider. A local default draft therefore has only native metadata and an empty sandbox map, and is never submitted to NemoClaw. The first configured sandbox completes the desired document. AIW stores each document and native state in a private UUID directory, with one current-selection preference. Multiple sandbox definitions can be authored before the first apply. Rename is allowed only before native state exists. All selected Hermes commands pin the deployment UUID and verify sandbox membership; bundled `nemoclaw osh` selects the saved native workspace. AIW allows only one deployment to acquire native state: the shared external gateway, safe applied-state rename, additional live sandboxes, native lifecycle and session continuity remain to be qualified. No second gateway is implicitly created. See the [current plan](../PLAN.md) for acceptance criteria.
+
+The System administration area provides independent read-only status, installed version and host verification. The configured provider/model label describes desired state, not live inference. Native phase probes preserve machine-readable stdout, display delayed progress on stderr and reject duplicate target or cyclic continuation pages. Local authoring refuses a competing operation rather than waiting behind an interactive apply.
+
+### Native runtime safety boundary
+
+The approved shared-gateway deployment design remains the target. The pinned CLI has no documented atomic create-only/no-replacement apply: a reviewed plan and a later apply are different planning operations. The SDK can replace an exited sandbox; a preview alone is not a guarantee that other sandboxes remain untouched. Do not export a separate OpenTofu controller or edit vendor state to bypass that boundary. The current operator therefore continues to refuse reconciliation after native state exists. The pinned [retention guide](https://github.com/NVIDIA/NemoClaw/blob/7b93b56dfe019213106c6a9d231055b8dec0a718/docs/build-deploy/state.md#choosing-what-to-retain-for-each-harness) also documents that a replacement Hermes runtime begins a new session despite retained native session history. A managed-terminal attach, history availability and same-conversation resume are separate acceptance tests. See PLAN.md for the exact upstream gate and remaining verification.
+
+
+### Fresh preview cancellation
+
+The pinned SDK creates an intent record on a successful fresh `plan` even though it does not mutate runtime resources. AIW therefore uses a new `.preview-*` directory inside the verified private deployment directory for each preview. Scratch is not a deployment or registry entry. Declining the confirmation leaves the desired document editable; repeating a preview does not reserve or create the authoritative runtime state. Failed native apply is different: preserve its `.nemoclaw` and do not retry implicitly. The mock PTY regression exercises these boundaries; real native cancellation on WSL remains an acceptance check.
+
+The upstream artifact CI also compiles (never applies) two external mTLS Podman documents with the same sandbox name and different UUIDs, plus a renamed document retaining the first UUID. The released compiler's workspace derivation and absence of managed gateway resources are checked. This is not a qualification of live shared-gateway ownership, persisted rename or credential isolation.

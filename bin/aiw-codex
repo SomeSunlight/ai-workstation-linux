@@ -1,0 +1,267 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
+source "$ROOT/bin/aiw-common.sh"
+umask 077
+ACTION="${1:-list}"
+NAME="${2:-}"
+case "$ACTION" in
+    monitor) [[ $# -le 2 ]] || fail "Usage: aiw codex monitor" ;;
+    list) [[ $# -le 1 ]] || fail 'Usage: aiw codex list' ;;
+    *) [[ -n "$NAME" ]] || fail 'Select or specify a sandbox name.'; sandbox_name "$NAME" ;;
+esac
+GATEWAY=aiw-codex
+ENVFILE="$HOME/.config/openshell/gateway.env"
+RECEIPT="$HOME/.local/state/aiw/codex-gateway"
+VERSION="$(pin openshell)"
+IMAGE="localhost/aiw-codex:$(pin codex.tag)-dev2"
+osh() {
+    local -a prefix=()
+    if [[ "${1:-}" == --probe ]]; then
+        shift
+        prefix=(timeout --kill-after=1s 2s)
+    fi
+    "${prefix[@]}" env -u OPENSHELL_GATEWAY -u OPENSHELL_GATEWAY_ENDPOINT -u OPENSHELL_GATEWAY_INSECURE -u OPENSHELL_WORKSPACE \
+        /usr/bin/openshell --gateway "$GATEWAY" --workspace default "$@"
+}
+gateway_config() {
+    printf 'OPENSHELL_COMPUTE_DRIVER=podman\nOPENSHELL_SANDBOX_RUNTIME_IMAGE=%s\nOPENSHELL_SUPERVISOR_IMAGE=%s\n' "$(pin openshell_images.sandbox)" "$(pin openshell_images.supervisor)"
+}
+verify_gateway() {
+    [[ -f "$RECEIPT" && ! -L "$RECEIPT" && "$(cat "$RECEIPT")" == "$VERSION" ]] || fail 'Dedicated gateway not registered. Run codex install.'
+    [[ ! -e "$HOME/.config/openshell/gateway.toml" ]] || fail 'Unexpected gateway.toml.'
+    [[ -f "$ENVFILE" && ! -L "$ENVFILE" && "$(cat "$ENVFILE")" == "$(gateway_config)" ]] || fail 'Gateway configuration changed; review before proceeding.'
+    [[ "$(dpkg-query -W -f='${Version}' openshell 2>/dev/null)" == "$VERSION-1" ]] || fail 'OpenShell package pin mismatch.'
+}
+# systemd may be active and the certificates present before the listener
+# accepts authenticated RPCs. Only a successful native query proves readiness.
+wait_gateway_ready() {
+    local deadline=$((SECONDS + 30))
+    while (( SECONDS < deadline )); do
+        systemctl --user is-active --quiet openshell-gateway || fail 'Gateway exited; inspect journalctl --user -u openshell-gateway.'
+        if osh --probe sandbox list --names >/dev/null 2>&1; then
+            return 0
+        fi
+        sleep 1
+    done
+    fail 'Gateway not ready after 30 seconds; inspect journalctl --user -u openshell-gateway and retry Codex install. No sandbox created.'
+}
+register_gateway() {
+    local cert="$HOME/.local/state/openshell/tls/client/tls.crt" n
+    report 'Waiting for local gateway certificates (up to 30 seconds).'
+    for n in $(seq 1 30); do
+        [[ -f "$cert" ]] && break
+        systemctl --user is-active --quiet openshell-gateway || fail 'Gateway did not start; inspect user journal.'
+        sleep 1
+        if (( n == 2 || (n > 2 && (n-2)%5 == 0) )); then
+            report "Waiting for local gateway certificates (${n}s)."
+        fi
+    done
+    [[ -f "$cert" ]] || fail 'Gateway client certificate unavailable after 30 seconds; inspect user journal.'
+    if ! osh --probe sandbox list --names >/dev/null 2>&1; then
+        interactive_step 'Register local mTLS gateway' /usr/bin/openshell gateway add https://127.0.0.1:17670 --local --name "$GATEWAY" || return
+    fi
+    step 'Wait for authenticated gateway readiness' wait_gateway_ready || return
+    (set -o noclobber; printf '%s\n' "$VERSION" > "$RECEIPT")
+}
+install_gateway() {
+    local arch asset stage installed expected
+    runtime_check
+    arch="$(dpkg --print-architecture)"
+    case "$arch" in amd64|arm64) ;; *) fail 'Unsupported architecture';; esac
+    installed="$(dpkg-query -W -f='${Version}' openshell 2>/dev/null || true)"
+    expected="$(gateway_config)"
+    if [[ -e "$ENVFILE" || -L "$ENVFILE" ]]; then
+        [[ ! -e "$HOME/.config/openshell/gateway.toml" ]] || fail 'Unexpected gateway.toml; refusing to adopt.'
+        [[ -f "$ENVFILE" && ! -L "$ENVFILE" && "$(cat "$ENVFILE")" == "$expected" ]] || fail 'Unrecognized existing gateway config.'
+    else
+        [[ -z "$installed" && ! -e "$HOME/.local/state/openshell" && ! -e "$HOME/.config/openshell" ]] || fail 'Unrecognized existing OpenShell installation.'
+        mkdir -p "$(dirname "$ENVFILE")"
+        (set -o noclobber; printf '%s\n' "$expected" > "$ENVFILE")
+    fi
+    if [[ -z "$installed" ]]; then
+        stage="$(mktemp -d "$HOME/.local/state/aiw/.openshell-XXXXXXXX")"
+        asset="openshell_${VERSION}-1_$arch.deb"
+        step 'Download pinned official OpenShell package' curl --proto '=https' --tlsv1.2 -fL --progress-bar "https://github.com/ai-openshell/openshell/releases/download/v$VERSION/$asset" -o "$stage/$asset"
+        printf '%s  %s\n' "$(pin "openshell_packages.$arch")" "$stage/$asset" | sha256sum -c -
+        privileged_step 'Install official OpenShell package' apt-get install -y "$stage/$asset"
+        rm -- "$stage/$asset"; rmdir "$stage"
+    else
+        [[ "$installed" == "$VERSION-1" ]] || fail 'Refusing an OpenShell package change.'
+    fi
+    step 'Load user service definitions' systemctl --user daemon-reload
+    step 'Enable dedicated native OpenShell gateway' systemctl --user enable --now openshell-gateway
+    if [[ ! -e "$RECEIPT" ]]; then
+        register_gateway
+    fi
+    verify_gateway
+}
+build_image() {
+    local arch
+    case "$(dpkg --print-architecture)" in amd64) arch=x86_64;; arm64) arch=aarch64;; *) fail 'Unsupported architecture';; esac
+    if podman image exists "$IMAGE"; then
+        [[ "$(podman image inspect --format '{{index .Labels "io.aiw.codex.release"}}' "$IMAGE")" == "$(pin codex.tag)" && "$(podman image inspect --format '{{index .Labels "io.aiw.codex.base"}}' "$IMAGE")" == "$(pin codex.base_image)" ]] || fail 'Unrecognized existing local image.'
+        return
+    fi
+    step 'Build Codex development image from official base' podman build --pull=missing \
+        --build-arg "BASE=$(pin codex.base_image)" --build-arg "CODEX_TAG=$(pin codex.tag)" \
+        --build-arg "CODEX_SHA=$(pin "codex.archives.$(dpkg --print-architecture)")" --build-arg "CODEX_ARCH=$arch" \
+        --label "io.aiw.codex.release=$(pin codex.tag)" --label "io.aiw.codex.base=$(pin codex.base_image)" -t "$IMAGE" -f "$ROOT/agents/codex/Containerfile" "$ROOT/agents/codex"
+}
+create_sandbox() {
+    require_phase "$NAME" Absent
+    step 'Validate Codex policy' osh policy lint "$POLICY"
+    step 'Create persistent Codex sandbox' osh sandbox create --name "$NAME" --from "$IMAGE" \
+        --policy "$POLICY" --no-auto-providers --detach -- /usr/bin/sleep infinity
+}
+sandbox_exec() {
+    osh sandbox exec -n "$NAME" "$@"
+}
+sandbox_session() {
+    local tty="$1"
+    shift
+    sandbox_exec "$tty" -- /bin/sh -ec '
+        umask 077
+        export HOME=/sandbox CODEX_HOME=/sandbox/.codex TMPDIR=/sandbox/.tmp SQLITE_TMPDIR=/sandbox/.tmp
+        export XDG_CACHE_HOME=/sandbox/.cache
+        export PATH=/opt/aiw-python/bin:/opt/node/bin:/opt/aiw-codex/bin:/usr/local/bin:/usr/bin:/bin
+        unset UV_PYTHON PYTHONPATH PYTHONHOME NODE_OPTIONS
+        unset VIRTUAL_ENV GIT_TRACE GIT_TRACE_CURL GIT_CURL_VERBOSE GIT_TRACE2 GIT_TRACE2_EVENT GIT_TRACE2_PERF
+        unset OPENAI_API_KEY CODEX_API_KEY GH_TOKEN GITHUB_TOKEN
+        for dir in "$CODEX_HOME" "$TMPDIR" /sandbox/workspace; do
+            test ! -L "$dir" || { echo "Unexpected sandbox directory link" >&2; exit 1; }
+            mkdir -p "$dir"
+        done
+        chmod 700 "$CODEX_HOME" "$TMPDIR"
+        cd /sandbox/workspace
+        exec "$@"
+    ' sh "$@"
+}
+development() {
+    local tty="$1"
+    shift
+    sandbox_session "$tty" /usr/bin/python3 -I -c "$(cat "$ROOT/agents/codex/development.py")" "$@"
+}
+github_login() {
+    local repo="$1"
+    if ! development --no-tty cache-ready >/dev/null 2>&1; then
+        report 'Starting a dedicated Git credential cache session inside the sandbox.'
+        # Detached transport keeps the foreground sandbox daemon independent
+        # of terminal hangups, menu cancellation and the short login process.
+        setsid --fork "$ROOT/bin/aiw-codex" cache-serve "$NAME" </dev/null >/dev/null 2>&1
+        for _ in {1..10}; do
+            if development --no-tty cache-ready >/dev/null 2>&1; then break; fi
+            sleep 1
+        done
+    fi
+    development --no-tty cache-warm || fail 'Sandbox cache unavailable.'
+    development --tty auth "$repo" || return
+    development --no-tty cache-check "$repo" || fail 'Credential unavailable across exec sessions.'
+}
+github_operation() {
+    local action="$1" repo="$2"
+    shift 2
+    case "$action" in
+        github|author|test-push) development --tty "$action" "$repo" "$@" ;;
+        *) step "Development $action" development --no-tty "$action" "$repo" ;;
+    esac
+}
+login_terminal() { [[ -t 0 && -t 1 ]]; }
+github_with_login() {
+    local action="$1" repo="$2" rc=0 answer
+    shift 2
+    github_operation "$action" "$repo" "$@" || rc=$?
+    # Only the sandbox helper reports these two authentication conditions.
+    # A transport failure or uncertain write must never trigger a replay.
+    [[ "$rc" == 77 || "$rc" == 78 ]] || return "$rc"
+    login_terminal || return "$rc"
+    read -r -p "Sign in to GitHub for $repo now? [y/N] " answer || return "$rc"
+    [[ "$answer" == y || "$answer" == Y ]] || return "$rc"
+    github_login "$repo" || return
+    if [[ "$rc" == 78 ]]; then
+        report 'Signed in. Check the previous result before starting another operation.'
+        return "$rc"
+    fi
+    read -r -p "Continue the requested operation for $repo? [y/N] " answer || return "$rc"
+    [[ "$answer" == y || "$answer" == Y ]] || return "$rc"
+    if [[ "$action" == public-clone ]]; then action=clone; fi
+    github_operation "$action" "$repo" "$@"
+}
+conversation() {
+    require_phase "$NAME" Ready
+    [[ -t 0 && -t 1 ]] || fail 'Interactive terminal required.'
+    development --tty session "$@"
+}
+interactive() {
+    conversation "" "$@"
+}
+case "$ACTION" in
+    list)
+        host_guard; verify_gateway
+        osh sandbox list -o json --page-token "${AIW_PAGE_TOKEN:-}" ;;
+    install)
+        POLICY="$ROOT/agents/codex/policy.yaml"
+        if [[ $# == 3 && "$3" == --allow-npm ]]; then
+            POLICY="$ROOT/agents/codex/policy-node.yaml"
+        elif [[ $# != 2 ]]; then
+            fail 'Usage: aiw codex install NAME [--allow-npm]'
+        fi
+        host_guard; log_init codex; exec 9>"$HOME/.local/state/aiw/codex-install.lock"; flock -n 9 || fail "Another Codex install is active."
+        if [[ -e "$RECEIPT" || -L "$RECEIPT" ]]; then
+            runtime_check; verify_gateway
+        else
+            install_gateway
+        fi
+        require_phase "$NAME" Absent
+        build_image; create_sandbox
+        require_phase "$NAME" Ready
+        report 'Sandbox ready. Verify isolation before owner subscription authentication.' ;;
+    status) host_guard; verify_gateway; osh sandbox get "$NAME" ;;
+    start|stop)
+        runtime_check; verify_gateway; log_init codex
+        if [[ "$ACTION" == start ]]; then expected=Stopped; after=Ready; else expected=Ready; after=Stopped; fi
+        require_phase "$NAME" "$expected"
+        step "Codex sandbox $ACTION" osh sandbox "$ACTION" "$NAME"
+        require_phase "$NAME" "$after" ;;
+    login) runtime_check; verify_gateway; require_phase "$NAME" Ready; printf "%s\n" "Codex credentials are private to this sandbox, but agent-executed processes can read them." "Verify the isolation gates in docs/operator.md before signing in."; printf "%s\n" "Enable device login in ChatGPT security settings. Open the displayed URL in your Windows or Linux browser and enter the one-time code there. Never share it. No localhost callback."; read -r -p "Accept this boundary? [y/N] " choice; [[ "$choice" == y || "$choice" == Y ]] || exit 0; interactive codex login --device-auth ;;
+    signed-in) runtime_check; verify_gateway; require_phase "$NAME" Ready
+        sandbox_session --no-tty /bin/sh -ec 'status=$(codex login status 2>&1); case "$status" in *ChatGPT*) exit 0;; *) exit 1;; esac' ;;
+    login-status) runtime_check; verify_gateway; require_phase "$NAME" Ready; sandbox_session --no-tty codex login status ;;
+    project-shell) runtime_check; verify_gateway; conversation "${3:?Specify OWNER/REPO}" /bin/bash ;;
+    shell) runtime_check; verify_gateway; interactive /bin/bash ;;
+    chat) runtime_check; verify_gateway; conversation "${3:-}" codex --no-daemon --sandbox danger-full-access --ask-for-approval on-request ;;
+    resume) runtime_check; verify_gateway; conversation "${3:-}" codex --no-daemon --sandbox danger-full-access --ask-for-approval on-request resume --last ;;
+    sessions) runtime_check; verify_gateway; conversation "${3:-}" codex --no-daemon --sandbox danger-full-access --ask-for-approval on-request resume ;;
+    preflight|denial)
+        host_guard
+        if [[ "$ACTION" == preflight && -n "${3:-}" ]]; then
+            exec "$ROOT/bin/aiw-codex" tools "$NAME" "$3"
+        fi
+        exec python3 "$ROOT/bin/aiw-cockpit.py" "$ACTION" "$NAME" ;;
+    snapshot) host_guard; verify_gateway; osh sandbox get "$NAME" -o json ;;
+    denial-logs) host_guard; verify_gateway; osh logs "$NAME" --source sandbox --since 30s -n 200 ;;
+    cache-serve|lifetime|github-status|repos|isolation|installed|probe|network|tools|github|logout|branch|switch|actions|author|repo-status|update|clone|public-clone|access|auth|test-push)
+        runtime_check; verify_gateway; require_phase "$NAME" Ready
+        case "$ACTION" in
+            cache-serve) development --no-tty cache-serve ;;
+            lifetime|github-status) development --no-tty "$ACTION" "${3:-}" ;;
+            probe) development --no-tty probe "${3:?Specify checks}" ;;
+            tools) development --no-tty "$ACTION" "${3:-all}" ;;
+            network) development --no-tty network "${3:-github}" ;;
+            repos|isolation|installed|logout) development --no-tty "$ACTION" ;;
+            auth) github_login "${3:?Specify OWNER/REPO}" ;;
+            github) github_with_login github "${3:?Specify OWNER/REPO}" "${4:?Specify method}" "${5:?Specify resource}" ;;
+            author|test-push|access|actions|update|public-clone|clone)
+                github_with_login "$ACTION" "${3:?Specify OWNER/REPO}" ;;
+            switch) development --tty "$ACTION" "${3:?Specify OWNER/REPO}" ;;
+            *) step "Development $ACTION" development --no-tty "$ACTION" "${3:?Specify OWNER/REPO}" ;;
+        esac ;;
+    upload|download)
+        [[ $# == 4 ]] || fail 'Usage: aiw codex upload|download NAME SOURCE DESTINATION'
+        runtime_check; verify_gateway; transfer_sandbox "$ACTION" "$NAME" "$3" "$4" ;;
+    monitor) host_guard; verify_gateway; osh term ;;
+    policy) host_guard; verify_gateway; osh policy get "$NAME" --full ;;
+    follow) host_guard; verify_gateway; osh logs --tail "$NAME" ;;
+    logs) host_guard; verify_gateway; osh logs "$NAME" ;;
+    *) fail 'Usage: aiw codex list | install NAME [--allow-npm] | status|start|stop|login|login-status|shell|monitor|policy|follow|logs|isolation|denial|preflight|installed|repos|logout NAME | github-status NAME [OWNER/REPO] | lifetime NAME [1|8|24] | network NAME [github|python|node] | tools NAME [git|python|node|all] | github NAME OWNER/REPO METHOD RESOURCE | chat|resume|sessions NAME [OWNER/REPO] | auth|clone|public-clone|project-shell|branch|switch|repo-status|author|update|access|actions|test-push NAME OWNER/REPO | upload|download NAME SOURCE DESTINATION' ;;
+esac

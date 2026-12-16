@@ -10,7 +10,7 @@ aiw open-webui install
 aiw open-webui open
 ```
 
-Or choose **5) Open WebUI** in the existing aiw menu. Installation prepares the private rootless Quadlet and data volume; it does not start the service or enable automatic startup. `open` starts, waits for health, prints http://127.0.0.1:3000 and opens a browser if an appropriate Linux launcher exists. On WSL use the Windows browser at localhost:3000; on headless remote Linux use SSH local forwarding. Port collisions are errors, not permission to kill another process.
+Or choose **Open WebUI** in the independent operator area. Installation prepares the private rootless Quadlet and data volume; it does not start the service or enable automatic startup. `open` starts, waits for health, prints http://127.0.0.1:3000 and opens a browser if an appropriate Linux launcher exists. On WSL use the Windows browser at localhost:3000; on headless remote Linux use SSH local forwarding. Port collisions are errors, not permission to kill another process.
 
 **Operator feedback contract:** Announce any potentially slow operation before starting it; flush the message immediately. If work is still pending after two seconds, show elapsed-time feedback, then repeat at reasonable intervals until completion or failure. Never report fake percentages or success before verification. Keep messages actionable and free of credentials. For open-ended log following, explicitly announce that Ctrl+C returns to the menu. Apply the same rule to new or changed AIW operator workflows; broader existing workflows are tracked separately.
 

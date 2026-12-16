@@ -2,6 +2,9 @@ name: Validate Linux source
 on:
   push:
   pull_request:
+concurrency:
+  group: linux-validation-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -9,13 +12,16 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - name: Shell, JSON, independent CLI and NemoClaw operator contracts
         shell: bash
         run: |
           bash tests/smoke/linux-contract.sh
-          bash tests/smoke/uv-install-contract.sh
-          bash tests/smoke/nemoclaw-operator.sh
-          bash tests/smoke/network-check.sh
+          bash tests/smoke/agent-configs-bundle.sh
+          python3 tests/smoke/agent-configs-contract.py
+          python3 tests/smoke/cockpit-contract.py
+          python3 tests/smoke/hermes-preview-contract.py
           python3 tests/smoke/open-webui-contract.py
       - name: Verify no Windows and legacy Docker runtime imported
         shell: bash
@@ -24,10 +30,12 @@ jobs:
           ! test -e ansible/roles/docker_engine
           ! test -e aiw.cmd
 
-  ansible-contract:
+  context-contract:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - name: Set up Python
         uses: actions/setup-python@v6
         with:
@@ -43,18 +51,38 @@ jobs:
       - name: Verify official ContextCanon parent and generated snapshot
         run: |
           uvx --from "git+https://github.com/SomeSunlight/context-canon.git@5a1f2bff24a9f6c6af49d96044eaf15b80d0d0b6" contextcanon check --all .
-      - name: Lint extracted Ubuntu/Podman/NemoClaw Ansible
-        env:
-          ANSIBLE_CONFIG: ${{ github.workspace }}/ansible/ansible.cfg
-          ANSIBLE_INVENTORY: ${{ github.workspace }}/ansible/inventory/localhost.yml
-          ANSIBLE_ROLES_PATH: ${{ github.workspace }}/ansible/roles
-        run: uv run --frozen ansible-lint --config-file ansible/.ansible-lint ansible/playbooks
-      - name: Check isolated Linux playbook syntax
-        env:
-          ANSIBLE_CONFIG: ${{ github.workspace }}/ansible/ansible.cfg
-          ANSIBLE_INVENTORY: ${{ github.workspace }}/ansible/inventory/localhost.yml
-          ANSIBLE_ROLES_PATH: ${{ github.workspace }}/ansible/roles
+  upstream-artifacts:
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Verify pinned upstream artifacts and policy
+        run: bash tests/smoke/upstream-artifacts.sh
+  codex-image:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Build official-base development image and run offline tool smoke
+        run: bash tests/smoke/codex-image.sh
+  hermes-image:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Verify official pinned Hermes image availability
         run: |
-          for playbook in ansible/playbooks/*.yml; do
-            uv run --frozen ansible-playbook "$playbook" --syntax-check
-          done
+          set -euo pipefail
+          ROOT="$PWD"
+          source bin/aiw-common.sh
+          authdir="$(mktemp -d)"
+          trap 'rm -f "$authdir/auth.json"; rmdir "$authdir"' EXIT
+          printf '{"auths":{}}\n' > "$authdir/auth.json"
+          image="$(pin images.hermes)"
+          podman pull --authfile "$authdir/auth.json" "$image"
+          podman image inspect "$image" --format '{{.Id}}'

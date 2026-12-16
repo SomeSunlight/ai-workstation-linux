@@ -1,5 +1,9 @@
 # Safe cutover from the combined AI Workstation (#78)
 
+> **Historical evidence only.** Superseded by the Issue #20 greenfield Agent
+> Configs Fast Track. Do not execute the former migration, recovery or setup
+> commands. For current operations see [operator guide](operator.md).
+
 > **Current status (2026-11-22):** Linux extraction PR #1 and Windows
 > penguin launcher PR #84 are **merged**. Linux operator PR #5 and the
 > independent pinned Windows cutover PR #85 remain **draft** until
