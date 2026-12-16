@@ -379,8 +379,8 @@ Exit at CI-qualified handoff for live WSL acceptance or a material blocker.
 Keep the separate Hermes runtime gates above open. No Windows pin, merge or release.
 
 - [x] Confirm base b070dad CI 49762509998 and owner-reported Astra device login/inference.
-- [ ] Verify native commands and provision an isolated checksum-pinned gh fallback before both mandatory attestations.
-- [ ] Initialize private Codex home, guide device login, expose dashboard, logs and effective policy.
+- [x] Verify native commands and provision an isolated checksum-pinned gh fallback before both mandatory attestations.
+- [x] Initialize private Codex home, guide device login, expose dashboard, logs and effective policy.
 - [ ] Add sandbox-local repositories, scoped credentials, safe update and conversation selection.
 - [ ] Qualify development tools, explicit networks, diagnostics and opt-in tests/write gate.
 - [ ] Run regression CI and document the handoff.

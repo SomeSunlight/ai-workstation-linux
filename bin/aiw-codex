@@ -116,11 +116,27 @@ create_sandbox() {
 sandbox_exec() {
     osh sandbox exec -n "$NAME" "$@"
 }
+sandbox_session() {
+    local tty="$1"
+    shift
+    sandbox_exec "$tty" -- /bin/sh -ec '
+        umask 077
+        export HOME=/sandbox CODEX_HOME=/sandbox/.codex TMPDIR=/sandbox/.tmp SQLITE_TMPDIR=/sandbox/.tmp
+        unset OPENAI_API_KEY CODEX_API_KEY GH_TOKEN GITHUB_TOKEN
+        for dir in "$CODEX_HOME" "$TMPDIR" /sandbox/workspace; do
+            test ! -L "$dir" || { echo "Unexpected sandbox directory link" >&2; exit 1; }
+            mkdir -p "$dir"
+        done
+        chmod 700 "$CODEX_HOME" "$TMPDIR"
+        cd /sandbox/workspace
+        exec "$@"
+    ' sh "$@"
+}
 interactive() {
     require_phase "$NAME" Ready
     [[ -t 0 && -t 1 ]] || fail 'Interactive terminal required.'
     # Native OpenShell is the outer isolation boundary. Do not run Codex on host.
-    sandbox_exec --tty -- /bin/sh -c 'umask 077; mkdir -p /sandbox/workspace /sandbox/.tmp; export HOME=/sandbox CODEX_HOME=/sandbox/.codex TMPDIR=/sandbox/.tmp SQLITE_TMPDIR=/sandbox/.tmp; unset OPENAI_API_KEY CODEX_API_KEY; cd /sandbox/workspace; exec "$@"' sh "$@"
+    sandbox_session --tty "$@"
 }
 case "$ACTION" in
     list)
@@ -145,8 +161,10 @@ case "$ACTION" in
         require_phase "$NAME" "$expected"
         step "Codex sandbox $ACTION" osh sandbox "$ACTION" "$NAME"
         require_phase "$NAME" "$after" ;;
-    login) runtime_check; verify_gateway; require_phase "$NAME" Ready; printf "%s\n" "Codex credentials are private to this sandbox, but agent-executed processes can read them." "Verify the isolation gates in docs/operator.md before signing in."; read -r -p "Accept this boundary? [y/N] " choice; [[ "$choice" == y || "$choice" == Y ]] || exit 0; interactive codex login --device-auth ;;
-    login-status) runtime_check; verify_gateway; require_phase "$NAME" Ready; sandbox_exec --no-tty -- env -u OPENAI_API_KEY -u CODEX_API_KEY HOME=/sandbox CODEX_HOME=/sandbox/.codex codex login status ;;
+    login) runtime_check; verify_gateway; require_phase "$NAME" Ready; printf "%s\n" "Codex credentials are private to this sandbox, but agent-executed processes can read them." "Verify the isolation gates in docs/operator.md before signing in."; printf "%s\n" "Enable device login in ChatGPT security settings. Open the displayed URL in your Windows or Linux browser and enter the one-time code there. Never share it. No localhost callback."; read -r -p "Accept this boundary? [y/N] " choice; [[ "$choice" == y || "$choice" == Y ]] || exit 0; interactive codex login --device-auth ;;
+    signed-in) runtime_check; verify_gateway; require_phase "$NAME" Ready
+        sandbox_session --no-tty /bin/sh -ec 'status=$(codex login status 2>&1); case "$status" in *ChatGPT*) exit 0;; *) exit 1;; esac' ;;
+    login-status) runtime_check; verify_gateway; require_phase "$NAME" Ready; sandbox_session --no-tty codex login status ;;
     shell) runtime_check; verify_gateway; interactive /bin/bash ;;
     chat) runtime_check; verify_gateway; interactive codex --no-daemon --sandbox danger-full-access --ask-for-approval on-request ;;
     resume) runtime_check; verify_gateway; interactive codex --no-daemon --sandbox danger-full-access --ask-for-approval on-request resume --last ;;
@@ -154,6 +172,9 @@ case "$ACTION" in
     upload|download)
         [[ $# == 4 ]] || fail 'Usage: aiw codex upload|download NAME SOURCE DESTINATION'
         runtime_check; verify_gateway; transfer_sandbox "$ACTION" "$NAME" "$3" "$4" ;;
+    monitor) host_guard; verify_gateway; osh term ;;
+    policy) host_guard; verify_gateway; osh policy get "$NAME" ;;
+    follow) host_guard; verify_gateway; osh logs --tail "$NAME" ;;
     logs) host_guard; verify_gateway; osh logs "$NAME" ;;
-    *) fail 'Usage: aiw codex list | install|status|start|stop|login|login-status|shell|chat|resume|sessions|logs NAME | upload|download NAME SOURCE DESTINATION' ;;
+    *) fail 'Usage: aiw codex list | install|status|start|stop|login|login-status|shell|chat|resume|sessions|monitor|policy|follow|logs NAME | upload|download NAME SOURCE DESTINATION' ;;
 esac

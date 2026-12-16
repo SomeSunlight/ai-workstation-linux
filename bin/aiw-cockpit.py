@@ -152,14 +152,16 @@ def transfer(agent, name, direction):
     invoke(agent, direction, name, source, dest)
 
 
-def sandbox_actions(agent, phase):
+def sandbox_actions(agent, phase, signed_in=True):
     entries = [("Full upstream status", "status"), ("Sandbox logs", "logs")]
     if phase.casefold() == "ready":
         if agent == "codex":
             entries = [("New Codex conversation", "chat"),
                        ("Continue most recent conversation", "resume"),
                        ("Select a conversation (native Codex picker)", "sessions"),
-                       ("Subscription login", "login"), ("Login status", "login-status")] + entries
+                        ] + entries if signed_in else [("Sign in with ChatGPT (device code)", "login")] + entries
+            entries += [("Login status", "login-status"), ("Codex gateway dashboard", "monitor"),
+                        ("Follow live sandbox logs", "follow"), ("Effective policy", "policy")]
         else:
             entries = [("Open Hermes terminal (native /sessions; resume unqualified)", "chat")] + entries
         entries += [("Open shell inside sandbox", "shell"),
@@ -182,7 +184,15 @@ def sandbox_menu(agent, name):
         if phase is None:
             print("Selected sandbox no longer appears in upstream inventory.")
             return
-        action = choose(f"{agent.title()} sandbox: {name} [{phase}]", sandbox_actions(agent, phase))
+        signed_in = False
+        if agent == "codex" and phase.casefold() == "ready":
+            try:
+                with progress("Checking ChatGPT login"):
+                    invoke(agent, "signed-in", name, capture=True)
+                signed_in = True
+            except (OSError, subprocess.SubprocessError):
+                print("ChatGPT login unconfirmed. Check login status or use device login.")
+        action = choose(f"{agent.title()} sandbox: {name} [{phase}]", sandbox_actions(agent, phase, signed_in))
         if action is None:
             return
         if not action:

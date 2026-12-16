@@ -36,7 +36,7 @@ mkdir -p -- "$base"
 exec 9>"$base/.install.lock"
 flock -n 9 || fail 'Another bundle installation is active.'
 if [[ -e "$target" || -L "$target" ]]; then verify; exit; fi
-for tool in curl gh sha256sum tar; do command -v "$tool" >/dev/null || fail "Missing prerequisite: $tool"; done
+for tool in curl sha256sum tar; do command -v "$tool" >/dev/null || fail "Missing prerequisite: $tool"; done
 archive="nemoclaw-$tag-$platform.tar.gz"
 release="https://github.com/NVIDIA/NemoClaw/releases/download/$tag"
 stage="$(mktemp -d "$base/.stage-XXXXXXXX")"
@@ -45,14 +45,37 @@ mkdir -p -- "$logdir"
 log="$(mktemp "$logdir/bundle-$(date -u +%Y%m%dT%H%M%SZ)-XXXXXXXX.log")"
 report() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*" | tee -a "$log"; }
 trap 'rc=$?; if ((rc)); then report "Bundle installation failed (exit $rc); uncommitted stage retained: $stage"; fi' EXIT
+gh_cli="$(type -P gh || true)"
+gh_capable() {
+    [[ -n "$gh_cli" ]] && "$gh_cli" attestation verify --help >/dev/null 2>&1
+}
+if [[ -n "$gh_cli" ]]; then
+    report "Detected $gh_cli ($("$gh_cli" --version | head -1 || true))."
+fi
+if ! gh_capable; then
+    report 'Missing gh attestation verify. Preparing private GitHub CLI 2.83.2 for this installation.'
+    gh_dir="gh_2.83.2_$platform"
+    case "$platform" in
+        linux_amd64) digest=ca6e7641214fbd0e21429cec4b64a7ba626fd946d8f9d6d191467545b092015e ;;
+        linux_arm64) digest=b1a0c0a0fcf18524e36996caddc92a062355ed014defc836203fe20fba75a38e ;;
+    esac
+    curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fL --progress-bar \
+        "https://github.com/cli/cli/releases/download/v2.83.2/$gh_dir.tar.gz" -o "$stage/gh.tgz"
+    printf '%s  %s\n' "$digest" "$stage/gh.tgz" | sha256sum --check
+    tar -xzf "$stage/gh.tgz" -C "$stage" --strip-components=2 "$gh_dir/bin/gh"
+    gh_cli="$stage/gh"
+    gh_capable || fail "Unsupported gh attestation verify at $gh_cli."
+fi
+report "Verifier: $gh_cli ($("$gh_cli" --version | head -1))."
+export GH_NO_UPDATE_NOTIFIER=1 GH_HOST=github.com
 report "Downloading official NemoClaw $tag ($platform)."
 curl --proto '=https' --tlsv1.2 --fail --location --show-error --progress-bar "$release/$archive" -o "$stage/$archive"
 curl --proto '=https' --tlsv1.2 --fail --location --show-error --progress-bar "$release/SHA256SUMS" -o "$stage/SHA256SUMS"
 report 'Checking pinned archive checksum and upstream build attestations.'
 printf '%s  %s\n' "$checksum" "$stage/$archive" | sha256sum --check
 # Do not capture gh output, credentials, or environment in AIW logs.
-gh attestation verify "$stage/SHA256SUMS" --repo NVIDIA/NemoClaw
-gh attestation verify "$stage/$archive" --repo NVIDIA/NemoClaw
+"$gh_cli" attestation verify "$stage/SHA256SUMS" --repo NVIDIA/NemoClaw || fail 'Attestation failed. Check GitHub access and verifier output. No installation.'
+"$gh_cli" attestation verify "$stage/$archive" --repo NVIDIA/NemoClaw || fail 'Attestation failed. Check GitHub access and verifier output. No installation.'
 mkdir "$stage/bundle"
 tar -xzf "$stage/$archive" -C "$stage/bundle"
 [[ -x "$stage/bundle/dist/$platform/bin/nemoclaw" ]] || fail 'Expected bundle layout missing.'
@@ -62,5 +85,6 @@ mv -T -- "$stage/bundle" "$target"
 verify
 # Only known disposable files from this invocation, after publication.
 rm -- "$stage/$archive" "$stage/SHA256SUMS"
+if [[ "$gh_cli" == "$stage/gh" ]]; then rm -- "$stage/gh" "$stage/gh.tgz"; fi
 for delay in 0 .05 .15 .35; do sleep "$delay"; rmdir -- "$stage" 2>/dev/null && break; done
 report 'Verified release bundle installed; no gateway or sandbox created.'

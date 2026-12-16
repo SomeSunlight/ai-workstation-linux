@@ -12,11 +12,11 @@ dpkg-deb -x "$stage/openshell.deb" "$stage/osh"
 "$stage/osh/usr/bin/openshell" --version | grep -F "$v"
 "$stage/osh/usr/bin/openshell" policy lint "$ROOT/agents/codex/policy.yaml"
 osh="$stage/osh/usr/bin/openshell"
-"$osh" term --help
-"$osh" logs --help
-"$osh" policy get --help
-"$osh" sandbox exec --help
-curl -fsSL --retry 3 https://github.com/cli/cli/releases/download/v2.83.2/gh_2.83.2_checksums.txt | grep -E 'linux_(amd64|arm64).tar.gz'
+"$osh" term --help | grep -F 'openshell term'
+"$osh" logs --help | grep -F -- '--tail'
+"$osh" policy get --help | grep -F 'openshell policy get'
+"$osh" sandbox exec --help | grep -F -- '--no-tty'
+curl -fsSL --retry 3 https://nodejs.org/dist/v24.11.1/SHASUMS256.txt | grep -E 'linux-(x64|arm64).tar.xz'
 tag="$(pin codex.tag)"
 curl -fLsS --retry 3 "https://github.com/openai/codex/releases/download/$tag/codex-package-x86_64-unknown-linux-musl.tar.gz" -o "$stage/codex.tgz"
 printf '%s  %s\n' "$(pin codex.archives.amd64)" "$stage/codex.tgz" | sha256sum -c -
@@ -26,7 +26,13 @@ mkdir "$stage/codex"; tar -xzf "$stage/codex.tgz" -C "$stage/codex"
 "$stage/codex/bin/codex" --help | grep -F -- '--no-daemon'
 "$stage/codex/bin/codex" resume --help | grep -F -- '--last'
 # Native bundle and both upstream binaries, including the checksum and attestations.
-env -u XDG_CONFIG_HOME -u XDG_STATE_HOME HOME="$stage/home" "$ROOT/bin/aiw-agent-bundle" install
+# Force the Ubuntu 24.04 capability failure even on modern runners.
+mkdir "$stage/legacy"
+printf '%s\n' '#!/bin/sh' 'if [ "$1" = --version ]; then echo "gh version 2.46.0"; exit 0; fi' 'exit 1' > "$stage/legacy/gh"
+chmod 700 "$stage/legacy/gh"
+env -u XDG_CONFIG_HOME -u XDG_STATE_HOME HOME="$stage/home" PATH="$stage/legacy:$PATH" "$ROOT/bin/aiw-agent-bundle" install | tee "$stage/fallback.log"
+grep -F 'gh version 2.46.0' "$stage/fallback.log"
+grep -F 'gh version 2.83.2' "$stage/fallback.log"
 # Compile the actual Hermes generator output through the verified release.
 # Native compile is offline: no credentials, provider, gateway or target changes.
 nemo="$(HOME="$stage/home" "$ROOT/bin/aiw-agent-bundle" path)"
