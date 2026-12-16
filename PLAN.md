@@ -371,3 +371,17 @@ Owner logs: certificates created 09:11:42.366 UTC, gateway listener bound 09:11:
 - [x] Correct initial readiness wait with explicit progress, finite timeout and actionable failure, preserving retry and ownership checks.
 - [x] Focused local mocked registration/readiness test: delayed readiness, already reachable retry, permanent failure and exited service. Bash syntax check passed.
 - [ ] Exact-head CI and owner retest on WSL. No Windows pin change.
+
+## 2026-12-16 — Final external development readiness (#20 / draft #21)
+
+Fast Track status — ACTIVE. Owner approved the complete development batch.
+Exit at CI-qualified handoff for live WSL acceptance or a material blocker.
+Keep the separate Hermes runtime gates above open. No Windows pin, merge or release.
+
+- [x] Confirm base b070dad CI 49762509998 and owner-reported Astra device login/inference.
+- [ ] Verify native commands and provision an isolated checksum-pinned gh fallback before both mandatory attestations.
+- [ ] Initialize private Codex home, guide device login, expose dashboard, logs and effective policy.
+- [ ] Add sandbox-local repositories, scoped credentials, safe update and conversation selection.
+- [ ] Qualify development tools, explicit networks, diagnostics and opt-in tests/write gate.
+- [ ] Run regression CI and document the handoff.
+- [ ] Live WSL acceptance including persistence, isolation, scoped push and CI visibility.

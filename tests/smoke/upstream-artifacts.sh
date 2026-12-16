@@ -11,6 +11,12 @@ printf '%s  %s\n' "$(pin openshell_packages.amd64)" "$stage/openshell.deb" | sha
 dpkg-deb -x "$stage/openshell.deb" "$stage/osh"
 "$stage/osh/usr/bin/openshell" --version | grep -F "$v"
 "$stage/osh/usr/bin/openshell" policy lint "$ROOT/agents/codex/policy.yaml"
+osh="$stage/osh/usr/bin/openshell"
+"$osh" term --help
+"$osh" logs --help
+"$osh" policy get --help
+"$osh" sandbox exec --help
+curl -fsSL --retry 3 https://github.com/cli/cli/releases/download/v2.83.2/gh_2.83.2_checksums.txt | grep -E 'linux_(amd64|arm64).tar.gz'
 tag="$(pin codex.tag)"
 curl -fLsS --retry 3 "https://github.com/openai/codex/releases/download/$tag/codex-package-x86_64-unknown-linux-musl.tar.gz" -o "$stage/codex.tgz"
 printf '%s  %s\n' "$(pin codex.archives.amd64)" "$stage/codex.tgz" | sha256sum -c -
