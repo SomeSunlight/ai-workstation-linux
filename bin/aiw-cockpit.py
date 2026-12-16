@@ -160,7 +160,8 @@ def sandbox_actions(agent, phase, signed_in=True):
                        ("Continue most recent conversation", "resume"),
                        ("Select a conversation (native Codex picker)", "sessions"),
                         ] + entries if signed_in else [("Sign in with ChatGPT (device code)", "login")] + entries
-            entries += [("Login status", "login-status"), ("Codex gateway dashboard", "monitor"),
+            entries += [("Repositories and development checks", "development"),
+                        ("Check isolation before login", "isolation"), ("Login status", "login-status"), ("Codex gateway dashboard", "monitor"),
                         ("Follow live sandbox logs", "follow"), ("Effective policy", "policy")]
         else:
             entries = [("Open Hermes terminal (native /sessions; resume unqualified)", "chat")] + entries
@@ -172,6 +173,49 @@ def sandbox_actions(agent, phase, signed_in=True):
     elif agent == "codex" and phase.casefold() == "stopped":
         entries.insert(0, ("Start selected sandbox", "start"))
     return entries
+
+
+def repositories(name):
+    try:
+        with progress("Reading sandbox repositories"):
+            rows = invoke("codex", "repos", name, capture=True).splitlines()
+        if all(re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}/[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}", row)
+               for row in rows):
+            return [(row, row) for row in rows]
+    except (OSError, subprocess.SubprocessError):
+        pass
+    print("Cannot read repositories. Check sandbox Shell.")
+    return None
+
+
+def development_menu(name):
+    while True:
+        rows = repositories(name)
+        if rows is None:
+            return
+        repo = choose(f"Repositories in {name}", rows + [("Add GitHub repository", "+")])
+        if repo is None:
+            return
+        if not repo:
+            continue
+        if repo == "+":
+            repo = ask("GitHub OWNER/REPO (Enter cancels): ")
+            if not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}/[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}", repo):
+                print("No valid repository selected.")
+                continue
+            if invoke("codex", "auth", name, repo) == 0 and ask(f"Clone {repo} into {name}? [y/N] ").lower() == "y":
+                invoke("codex", "clone", name, repo)
+            continue
+        while True:
+            action = choose(f"{name} / {repo}", [
+                ("Status", "repo-status"), ("GitHub sign-in / renew", "auth"),
+                ("Update clean branch (fast-forward only)", "update"),
+                ("Development preflight", "preflight"), ("Review and run project tests", "tests"),
+                ("Authorize remote test branch", "test-push")])
+            if action is None:
+                break
+            if action:
+                invoke("codex", action, name, repo)
 
 
 def sandbox_menu(agent, name):
@@ -197,7 +241,15 @@ def sandbox_menu(agent, name):
             return
         if not action:
             continue
-        if action in ("upload", "download"):
+        if agent == "codex" and action == "development":
+            development_menu(name)
+        elif agent == "codex" and action in ("chat", "resume", "sessions"):
+            rows = repositories(name)
+            if rows is not None:
+                repo = choose("Conversation directory", rows + [("Workspace root", ".")]) if rows else "."
+                if repo:
+                    invoke(agent, action, name, *([] if repo == "." else [repo]))
+        elif action in ("upload", "download"):
             transfer(agent, name, action)
         else:
             invoke(agent, action, name)
@@ -210,8 +262,10 @@ def create_codex():
     if not NAME.fullmatch(name):
         print("Invalid sandbox name. No changes made.")
         return
+    print("Default HTTPS policy: Codex subscription, GitHub and PyPI. See agents/codex/policy.yaml.")
+    npm = ask("Also allow /opt/node/bin/node to registry.npmjs.org:443 for npm? [y/N] ").lower() == "y"
     if ask(f"Create {name} without replacing any existing sandbox? [y/N] ").lower() == "y":
-        invoke("codex", "install", name)
+        invoke("codex", "install", name, *(["--allow-npm"] if npm else []))
 
 
 def agent_menu(agent):

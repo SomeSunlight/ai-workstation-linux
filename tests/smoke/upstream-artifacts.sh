@@ -16,7 +16,7 @@ osh="$stage/osh/usr/bin/openshell"
 "$osh" logs --help | grep -F -- '--tail'
 "$osh" policy get --help | grep -F 'openshell policy get'
 "$osh" sandbox exec --help | grep -F -- '--no-tty'
-curl -fsSL --retry 3 https://nodejs.org/dist/v24.11.1/SHASUMS256.txt | grep -E 'linux-(x64|arm64).tar.xz'
+"$osh" policy lint "$ROOT/agents/codex/policy-node.yaml"
 tag="$(pin codex.tag)"
 curl -fLsS --retry 3 "https://github.com/openai/codex/releases/download/$tag/codex-package-x86_64-unknown-linux-musl.tar.gz" -o "$stage/codex.tgz"
 printf '%s  %s\n' "$(pin codex.archives.amd64)" "$stage/codex.tgz" | sha256sum -c -

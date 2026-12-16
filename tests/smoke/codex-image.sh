@@ -12,6 +12,12 @@ test "$(id -un)" = sandbox
 test "$(readlink -f "$(command -v codex)")" = /opt/aiw-codex/bin/codex
 codex --version
 git --version
+test "$(node --version)" = v24.11.1
+npm --version
+test "$(readlink -f "$(command -v node)")" = /opt/node/bin/node
+python3.12 --version
+uv python find 3.12 --no-python-downloads
+shellcheck --version
 uv --version
 test -x /usr/lib/git-core/git-remote-http
 test -x /opt/aiw-python/bin/python3.14

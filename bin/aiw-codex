@@ -13,7 +13,7 @@ GATEWAY=aiw-codex
 ENVFILE="$HOME/.config/openshell/gateway.env"
 RECEIPT="$HOME/.local/state/aiw/codex-gateway"
 VERSION="$(pin openshell)"
-IMAGE="localhost/aiw-codex:$(pin codex.tag)"
+IMAGE="localhost/aiw-codex:$(pin codex.tag)-dev1"
 osh() {
     local -a prefix=()
     if [[ "${1:-}" == --probe ]]; then
@@ -109,9 +109,9 @@ build_image() {
 }
 create_sandbox() {
     require_phase "$NAME" Absent
-    step 'Validate Codex policy' osh policy lint "$ROOT/agents/codex/policy.yaml"
+    step 'Validate Codex policy' osh policy lint "$POLICY"
     step 'Create persistent Codex sandbox' osh sandbox create --name "$NAME" --from "$IMAGE" \
-        --policy "$ROOT/agents/codex/policy.yaml" --no-auto-providers --detach -- /usr/bin/sleep infinity
+        --policy "$POLICY" --no-auto-providers --detach -- /usr/bin/sleep infinity
 }
 sandbox_exec() {
     osh sandbox exec -n "$NAME" "$@"
@@ -132,6 +132,22 @@ sandbox_session() {
         exec "$@"
     ' sh "$@"
 }
+development() {
+    local tty="$1"
+    shift
+    sandbox_session "$tty" python3 -I -c "$(cat "$ROOT/agents/codex/development.py")" "$@"
+}
+conversation() {
+    local repo="$1"
+    shift
+    if [[ -n "$repo" ]]; then
+        require_phase "$NAME" Ready
+        development --no-tty select "$repo" >/dev/null
+        interactive /bin/sh -ec 'cd "/sandbox/workspace/$1"; shift; exec "$@"' sh "$repo" "$@"
+    else
+        interactive "$@"
+    fi
+}
 interactive() {
     require_phase "$NAME" Ready
     [[ -t 0 && -t 1 ]] || fail 'Interactive terminal required.'
@@ -143,7 +159,12 @@ case "$ACTION" in
         host_guard; verify_gateway
         osh sandbox list -o json --page-token "${AIW_PAGE_TOKEN:-}" ;;
     install)
-        [[ $# == 2 ]] || fail 'Usage: aiw codex install NAME'
+        POLICY="$ROOT/agents/codex/policy.yaml"
+        if [[ $# == 3 && "$3" == --allow-npm ]]; then
+            POLICY="$ROOT/agents/codex/policy-node.yaml"
+        elif [[ $# != 2 ]]; then
+            fail 'Usage: aiw codex install NAME [--allow-npm]'
+        fi
         host_guard; log_init codex; exec 9>"$HOME/.local/state/aiw/codex-install.lock"; flock -n 9 || fail "Another Codex install is active."
         if [[ -e "$RECEIPT" || -L "$RECEIPT" ]]; then
             runtime_check; verify_gateway
@@ -166,9 +187,16 @@ case "$ACTION" in
         sandbox_session --no-tty /bin/sh -ec 'status=$(codex login status 2>&1); case "$status" in *ChatGPT*) exit 0;; *) exit 1;; esac' ;;
     login-status) runtime_check; verify_gateway; require_phase "$NAME" Ready; sandbox_session --no-tty codex login status ;;
     shell) runtime_check; verify_gateway; interactive /bin/bash ;;
-    chat) runtime_check; verify_gateway; interactive codex --no-daemon --sandbox danger-full-access --ask-for-approval on-request ;;
-    resume) runtime_check; verify_gateway; interactive codex --no-daemon --sandbox danger-full-access --ask-for-approval on-request resume --last ;;
-    sessions) runtime_check; verify_gateway; interactive codex --no-daemon --sandbox danger-full-access --ask-for-approval on-request resume ;;
+    chat) runtime_check; verify_gateway; conversation "${3:-}" codex --no-daemon --sandbox danger-full-access --ask-for-approval on-request ;;
+    resume) runtime_check; verify_gateway; conversation "${3:-}" codex --no-daemon --sandbox danger-full-access --ask-for-approval on-request resume --last ;;
+    sessions) runtime_check; verify_gateway; conversation "${3:-}" codex --no-daemon --sandbox danger-full-access --ask-for-approval on-request resume ;;
+    repos|isolation|repo-status|update|clone|preflight|auth|tests|test-push)
+        runtime_check; verify_gateway; require_phase "$NAME" Ready
+        case "$ACTION" in
+            repos|isolation) development --no-tty "$ACTION" ;;
+            auth|tests|test-push) development --tty "$ACTION" "${3:?Specify OWNER/REPO}" ;;
+            *) step "Development $ACTION" development --no-tty "$ACTION" "${3:?Specify OWNER/REPO}" ;;
+        esac ;;
     upload|download)
         [[ $# == 4 ]] || fail 'Usage: aiw codex upload|download NAME SOURCE DESTINATION'
         runtime_check; verify_gateway; transfer_sandbox "$ACTION" "$NAME" "$3" "$4" ;;

@@ -381,7 +381,13 @@ Keep the separate Hermes runtime gates above open. No Windows pin, merge or rele
 - [x] Confirm base b070dad CI 49762509998 and owner-reported Astra device login/inference.
 - [x] Verify native commands and provision an isolated checksum-pinned gh fallback before both mandatory attestations.
 - [x] Initialize private Codex home, guide device login, expose dashboard, logs and effective policy.
-- [ ] Add sandbox-local repositories, scoped credentials, safe update and conversation selection.
+- [x] Add sandbox-local repositories, scoped credentials, safe update and conversation selection.
 - [ ] Qualify development tools, explicit networks, diagnostics and opt-in tests/write gate.
 - [ ] Run regression CI and document the handoff.
 - [ ] Live WSL acceptance including persistence, isolation, scoped push and CI visibility.
+
+Checkpoint efb2abd: all five jobs green (49773751698). Legacy gh simulation
+used pinned 2.83.2 to verify the actual checksums file and bundle. CLI help
+confirmed term, logs --tail, policy get, sandbox exec --no-tty. Development
+image dev1 and opt-in npm policy require fresh creation, never replace an
+existing sandbox. Repository operations run inside the chosen sandbox only.
