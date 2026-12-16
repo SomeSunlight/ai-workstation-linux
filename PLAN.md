@@ -11,8 +11,15 @@ argument. Preserve existing workspaces, sessions, credentials and policy.
 - [x] Test oversized content, substitution, stdin, status propagation and
   failure handling. Document the host-only rollout. Local tests passed
   with a 5 MB fixture, 26 development tests and 26 cockpit tests.
-- [ ] Confirm terminal and image tests on draft #25. The current sandbox
-  denies PTY allocation. Native host acceptance remains separate.
+- [x] Verify the implementation at f42b559. All jobs passed on
+  [push](https://github.com/SomeSunlight/ai-workstation-linux/actions/runs/49920307568)
+  and [PR](https://github.com/SomeSunlight/ai-workstation-linux/actions/runs/49920320220).
+  CI ran 78 Python tests including real PTY recovery and interactive input.
+  Image smoke used the actual pinned helper in an offline container.
+- [ ] Live host acceptance on the existing sandbox after the host checkout
+  update. Verify shell, existing repositories, Codex resume and clone to
+  a new destination. CI substitutes the native upload and exec transport.
+  No image rebuild, replacement or credential reset is required.
 
 The recovery shell has no development module dependency. The native
 single-file upload uses a new path per operation. A pinned host digest
