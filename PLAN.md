@@ -426,8 +426,8 @@ supersede project test discovery. Owner confirmed session recall after sandbox r
 - [x] Isolate the cache lifetime in a dedicated sandbox exec and check retrieval from another exec. Original live failure cause unproven.
 - [x] Isolate WSL identity in the offline menu fixture. Preserve production guards.
 - [x] Document and test navigation and credential boundaries offline.
-- [ ] After separate authorization verify live authentication, ordinary branch push, remote SHA and CI.
-- [ ] Continue disposable toolchain fixtures, protected executable paths, separate network and isolation diagnostics and Hermes gates.
+- [x] After separate authorization verify live authentication, ordinary branch push, remote SHA and CI.
+- [x] Deliver disposable fixtures, protected paths and separate diagnostics. Independent Hermes runtime gates remain open above.
 
 Offline results — 13 cockpit, 11 development, 5 Agent Configs and 10 WebUI
 tests passed, plus Linux and bundle smoke and ShellCheck warning checks.
@@ -458,7 +458,7 @@ No policy, Windows, main or permission changes.
   fixtures with protected executables and explicit toolchain selection.
 - [x] Separate host exposure, denial, positive network and optional GitHub
   checks with safe status reporting, tests and operator instructions.
-- [ ] Verify final branch and CI, update draft and record live boundaries.
+- [x] Verify implementation branch and push CI, update draft and record live boundaries.
 
 Image scope — dev1 retained sandbox ownership of the copied Python tree
 and archive IDs for Node. Keep the existing policy read-only boundary.
@@ -486,3 +486,26 @@ is externally managed. Negative probe BLOCKED (curl 7, HTTP/CONNECT 000).
 Do not infer a denial without gateway evidence. No npm network probe
 without the selected policy. 46 local Python tests plus Linux and bundle
 smoke passed. PTY coverage remains mandatory in CI.
+
+### CI follow-up — #20 anonymous attestation HTTP 403
+
+- [x] Investigate repeated exit 22. GitHub job logs 153534690502 and
+  153539248105 show HTTP 403 during anonymous Sigstore bundle retrieval
+  after the archive checksum passed. Rate limit cause remains unconfirmed.
+- [x] Preserve public-first verification and retry only the affected
+  attestation read once in CI with its existing workflow token. No new
+  permissions, host credential changes, missing-bundle success or signature
+  bypass. Test anonymous success, 403, other errors and failed retry.
+
+767ec14 verified on the remote and draft. All five push jobs passed
+(49831143897). PR run 49831169055 repeated the anonymous HTTP 403.
+The bounded fallback keeps the existing CI credential out of ordinary
+subprocesses and supplies it only to the pinned gh API read. Local
+transport mocks, bundle smoke, 17 development tests and ShellCheck passed.
+
+Fast Track CLOSED for the approved source corrections at live handoff.
+Record the exact resulting CI runs on draft #21. Keep it open. Target
+operator retest requires the new host checkout. Do not recreate the
+owner's sandbox. Check integrated login across exec calls, full policy,
+gateway attribution, isolation, WSL reboot and opted-in npm on the
+appropriate target. Retain independent native Hermes safety gates.

@@ -3,7 +3,13 @@
 set -Eeuo pipefail
 umask 077
 ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)"
-PIN="$ROOT/config/agent-configs.json"
+# In the CI public-bundle test, keep the job credential out of subprocesses
+# except for the one scoped API retry. Normal host authentication is unchanged.
+unset aiw_retry_token
+if [[ "${GITHUB_ACTIONS:-}" == true && "${AIW_CI_PUBLIC_FIRST:-}" == 1 ]]; then
+    aiw_retry_token="${GH_TOKEN:-}"
+    unset GH_TOKEN GITHUB_TOKEN
+fi
 fail() { printf '[XX] %s\n' "$*" >&2; exit 1; }
 source "$ROOT/bin/aiw-common.sh"
 case "$(uname -m)" in
@@ -74,17 +80,33 @@ curl --proto '=https' --tlsv1.2 --fail --location --show-error --progress-bar "$
 report 'Checking pinned archive checksum and upstream build attestations.'
 printf '%s  %s\n' "$checksum" "$stage/$archive" | sha256sum --check
 # Do not capture gh output, credentials, or environment in AIW logs.
+ci_public_first() {
+    [[ "${GITHUB_ACTIONS:-}" == true && "${AIW_CI_PUBLIC_FIRST:-}" == 1 && -n "${aiw_retry_token:-}" ]]
+}
+fetch_attestation() {
+    local hash="$1" output="$2" endpoint status rc=0
+    [[ "$hash" =~ ^[0-9a-f]{64}$ ]] || return 1
+    endpoint="repos/NVIDIA/NemoClaw/attestations/sha256:$hash"
+    status="$(curl -q --proto '=https' --tlsv1.2 -fsS --max-time 45 \
+        --write-out '%{http_code}' "https://api.github.com/$endpoint" -o "$output")" || rc=$?
+    if [[ "$rc" == 22 && "$status" == 403 ]] && ci_public_first; then
+        report 'Public attestation HTTP 403. Retrying this read once with the CI job token.'
+        GH_TOKEN="$aiw_retry_token" timeout 45 "$gh_cli" api --hostname github.com "$endpoint" > "$output" || return
+    elif ((rc)); then
+        return "$rc"
+    elif [[ "$status" != 200 ]]; then
+        return 1
+    fi
+}
 verify_attestation() {
     local file="$1" hash
-    if "$gh_cli" auth status --hostname github.com >/dev/null 2>&1; then
+    if ! ci_public_first && "$gh_cli" auth status --hostname github.com >/dev/null 2>&1; then
         "$gh_cli" attestation verify "$file" --repo NVIDIA/NemoClaw
     else
         # Public Sigstore bundles can be fetched independently of a host login.
         # gh still verifies the signature, subject digest and repository identity.
         hash="$(sha256sum "$file" | cut -d' ' -f1)"
-        curl -q --proto '=https' --tlsv1.2 -fsS --max-time 45 \
-            "https://api.github.com/repos/NVIDIA/NemoClaw/attestations/sha256:$hash" \
-            -o "$file.attestations.json"
+        fetch_attestation "$hash" "$file.attestations.json" || return
         python3 - "$file.attestations.json" > "$file.jsonl" <<'PY'
 import json
 import sys

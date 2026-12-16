@@ -30,7 +30,15 @@ mkdir "$stage/codex"; tar -xzf "$stage/codex.tgz" -C "$stage/codex"
 mkdir "$stage/legacy"
 printf '%s\n' '#!/bin/sh' 'if [ "$1" = --version ]; then echo "gh version 2.46.0"; exit 0; fi' 'exit 1' > "$stage/legacy/gh"
 chmod 700 "$stage/legacy/gh"
-env -u GH_TOKEN -u GITHUB_TOKEN -u XDG_CONFIG_HOME -u XDG_STATE_HOME HOME="$stage/home" PATH="$stage/legacy:$PATH" "$ROOT/bin/aiw-agent-bundle" install | tee "$stage/fallback.log"
+(
+    unset GITHUB_TOKEN XDG_CONFIG_HOME XDG_STATE_HOME
+    if [[ "${GITHUB_ACTIONS:-}" == true ]]; then
+        export AIW_CI_PUBLIC_FIRST=1
+    else
+        unset GH_TOKEN
+    fi
+    HOME="$stage/home" PATH="$stage/legacy:$PATH" "$ROOT/bin/aiw-agent-bundle" install
+) | tee "$stage/fallback.log"
 grep -F 'gh version 2.46.0' "$stage/fallback.log"
 grep -F 'gh version 2.83.2' "$stage/fallback.log"
 # Compile the actual Hermes generator output through the verified release.
