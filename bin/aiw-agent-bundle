@@ -74,8 +74,34 @@ curl --proto '=https' --tlsv1.2 --fail --location --show-error --progress-bar "$
 report 'Checking pinned archive checksum and upstream build attestations.'
 printf '%s  %s\n' "$checksum" "$stage/$archive" | sha256sum --check
 # Do not capture gh output, credentials, or environment in AIW logs.
-"$gh_cli" attestation verify "$stage/SHA256SUMS" --repo NVIDIA/NemoClaw || fail 'Attestation failed. Check GitHub access and verifier output. No installation.'
-"$gh_cli" attestation verify "$stage/$archive" --repo NVIDIA/NemoClaw || fail 'Attestation failed. Check GitHub access and verifier output. No installation.'
+verify_attestation() {
+    local file="$1" hash
+    if "$gh_cli" auth status --hostname github.com >/dev/null 2>&1; then
+        "$gh_cli" attestation verify "$file" --repo NVIDIA/NemoClaw
+    else
+        # Public Sigstore bundles can be fetched independently of a host login.
+        # gh still verifies the signature, subject digest and repository identity.
+        hash="$(sha256sum "$file" | cut -d' ' -f1)"
+        curl -q --proto '=https' --tlsv1.2 -fsS --max-time 45 \
+            "https://api.github.com/repos/NVIDIA/NemoClaw/attestations/sha256:$hash" \
+            -o "$file.attestations.json"
+        python3 - "$file.attestations.json" > "$file.jsonl" <<'PY'
+import json
+import sys
+with open(sys.argv[1], encoding="utf-8") as stream:
+    records = json.load(stream)["attestations"]
+if not records:
+    raise SystemExit("Missing GitHub attestation")
+for record in records:
+    print(json.dumps(record["bundle"]))
+PY
+        "$gh_cli" attestation verify "$file" --repo NVIDIA/NemoClaw --bundle "$file.jsonl"
+        rm -- "$file.jsonl" "$file.attestations.json"
+    fi
+}
+report 'Verifying SHA256SUMS and archive signatures. If public API access fails, check GitHub rate limits.'
+verify_attestation "$stage/SHA256SUMS"
+verify_attestation "$stage/$archive"
 mkdir "$stage/bundle"
 tar -xzf "$stage/$archive" -C "$stage/bundle"
 [[ -x "$stage/bundle/dist/$platform/bin/nemoclaw" ]] || fail 'Expected bundle layout missing.'
