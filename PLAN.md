@@ -596,7 +596,7 @@ the accepted hierarchy, repository isolation and existing permissions.
 - [x] Centralize the sandbox-only lifetime preference (1h, default 8h,
   24h), keep the daemon independent of menu lifetime and verify retrieval,
   renewal, loss, clearing and path isolation.
-- [ ] Add local scope-aware status, advanced administration, simple sign-in,
+- [x] Add local scope-aware status, advanced administration, simple sign-in,
   safe continuation and sanitized diagnostics. Preserve anonymous operations.
 - [ ] Run regression checks, document behavior, update the draft and verify CI.
 
@@ -617,3 +617,9 @@ force APT to rotate after failure.
 - [x] Force the existing alternate source on bounded acquisition retry,
   retaining the same security suite and signature checks. Keep runtime
   configuration and sandbox policy unchanged.
+
+Both workflows passed at 1ae3070 (push 49848816465, PR 49848833329).
+The authentication UI now uses local cache lookups and offers one
+confirmed continuation only when safe. Local suites passed 25 development
+and 25 cockpit tests, including real short expiry in a private test
+cache, scope, renewal, cancellation and refusal to replay submitted writes.

@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import subprocess
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 
@@ -213,7 +214,7 @@ github_login example/sample
             d.cache_hours(hours)
             done = subprocess.run(["bash", "-eu", "-c", login], capture_output=True,
                                   start_new_session=True, timeout=20, env=env, check=True)
-            self.assertNotIn(b"github_pat_", done.stdout + done.stderr)
+            self.assertNotIn(b"github_pat_fixture", done.stdout + done.stderr)
             self.assertEqual(self.original(REPO), "github_pat_fixture" + hours)
             with self.assertRaises(ValueError):
                 self.original("example/other")
@@ -231,6 +232,7 @@ github_login example/sample
             try:
                 self.assertEqual(keeper.stdout.readline(), b"ok\n")
                 subprocess.run([*command, "cache-warm"], check=True)
+                self.assertFalse(d.signed_in())
                 login = command[:-1] + [source + """
 ROOT = Path.home() / "workspace"
 identity = lambda repo, token: None
@@ -239,17 +241,28 @@ getpass.getpass = lambda prompt: "github_pat_fixture"
 main("auth", "example/sample")
 """]
                 result = subprocess.run(login, capture_output=True, check=True)
-                self.assertNotIn(b"github_pat_", result.stdout + result.stderr)
+                self.assertNotIn(b"github_pat_fixture", result.stdout + result.stderr)
                 check = subprocess.run([*command, "cache-check", REPO], capture_output=True)
                 self.assertEqual(check.returncode, 0)
-                self.assertNotIn(b"github_pat_", check.stdout + check.stderr)
+                self.assertNotIn(b"github_pat_fixture", check.stdout + check.stderr)
                 self.assertEqual(self.original(REPO), "github_pat_fixture")
+                self.assertTrue(d.signed_in())
+                self.assertTrue(d.signed_in(REPO))
+                self.assertFalse(d.signed_in("example/other"))
                 self.assertTrue(d.cache_socket().is_socket())
                 self.assertEqual(list(d.cache_socket().parent.iterdir()), [d.cache_socket()])
                 with self.assertRaises(ValueError):
                     self.original("example/other")
+                d.run("git", "credential-cache", "--timeout=1", "store",
+                      data=f"url={d.url(REPO)}\nusername=x-access-token\npassword=github_pat_short\n\n".encode())
+                self.assertTrue(d.signed_in(REPO))
+                deadline = time.monotonic() + 4
+                while d.signed_in(REPO) and time.monotonic() < deadline:
+                    time.sleep(0.1)
+                self.assertFalse(d.signed_in())
                 d.main("logout")
                 keeper.wait(timeout=4)
+                self.assertFalse(d.signed_in(REPO))
                 with self.assertRaises(ValueError):
                     self.original(REPO)
             finally:
@@ -343,10 +356,59 @@ main("auth", "example/sample")
         self.assertIn("[SKIPPED]", out.getvalue())
         self.assertNotIn("[FAIL]", out.getvalue())
 
+    def test_inline_sign_in_and_continuation(self):
+        source = (ROOT / "bin/aiw-codex").read_text()
+        wrapper = source[source.index("github_with_login() {"):source.index("conversation() {")]
+        script = wrapper + """
+login_terminal() { return 0; }
+report() { :; }
+github_login() { echo login; return "$LOGIN"; }
+github_operation() { echo "$*"; return "$RC"; }
+github_with_login github example/sample PATCH issues/20
+"""
+        op = "github example/sample PATCH issues/20"
+        for rc, answers, login, expected in (
+                (77, "y\ny\n", 0, [op, "login", op]),
+                (77, "n\n", 0, [op]), (77, "y\nn\n", 0, [op, "login"]),
+                (77, "y\ny\n", 1, [op, "login"]), (78, "y\ny\n", 0, [op, "login"]),
+                (1, "y\ny\n", 0, [op]), (130, "y\ny\n", 0, [op]), (0, "", 0, [op])):
+            result = subprocess.run(["bash", "-eu", "-c", script], input=answers, text=True,
+                                    env=dict(os.environ, RC=str(rc), LOGIN=str(login)), capture_output=True)
+            self.assertEqual(result.stdout.splitlines(), expected)
+            self.assertEqual(result.returncode, login or rc)
+
+    def test_public_read_and_write_guards(self):
+        with patch.object(d, "cached_token", return_value=None), patch.object(d, "api", return_value={}) as api:
+            d.github(REPO, "GET", "issues")
+            api.assert_called_once_with(None, "repos/example/sample/issues", "GET", None)
+            with patch.object(d, "token_for", self.original), self.assertRaises(d.AuthenticationRequired) as error:
+                d.github(REPO, "POST", "issues")
+            self.assertTrue(error.exception.resumable)
+            self.assertEqual(api.call_count, 1)
+        with patch.object(d, "api", side_effect=d.RejectedCredential("rejected")) as api, \
+             patch("builtins.input", side_effect=['{"title":"test"}', 'y']), \
+             self.assertRaises(d.RejectedCredential) as error:
+            d.github(REPO, "POST", "issues")
+        self.assertFalse(error.exception.resumable)
+        self.assertEqual(api.call_count, 1)
+
+    def test_fixed_auth_diagnostics(self):
+        for status, message, kind, expected in (
+                (401, "token expired", d.RejectedCredential, "expired token"),
+                (401, "Bad credentials", d.RejectedCredential, "rejected"),
+                (403, "Resource not accessible by personal access token", d.AuthenticationRequired, "Insufficient"),
+                (403, "rate limit exceeded", d.GitHubError, "rate limit"),
+                (403, "denied", d.GitHubError, "access denied"),
+                (404, "Not Found", d.GitHubError, "missing or inaccessible")):
+            body = json.dumps({"message": message + " fixture-secret"}).encode()
+            with self.assertRaisesRegex(kind, expected) as error:
+                d.api_error(status, body, True)
+            self.assertNotIn("fixture-secret", str(error.exception))
+
     def test_api_status_is_sanitized(self):
         result = subprocess.CompletedProcess([], 0, b"private response\n401", b"private error")
         with patch.object(d.sp, "run", return_value=result) as run:
-            with self.assertRaisesRegex(ValueError, r"^GitHub REST curl exit 0, HTTP 401\.$"):
+            with self.assertRaisesRegex(ValueError, r"GitHub rejected the token .*401"):
                 d.api("fixture-secret", "user")
         self.assertNotIn("fixture-secret", repr(run.call_args.args))
         self.assertIn(b"fixture-secret", run.call_args.kwargs["input"])

@@ -131,10 +131,14 @@ Existing images, policies and sandboxes are never upgraded in place.
    security settings if necessary and complete the native prompt in your
    browser. No callback port is opened. Keep codes out of logs and chat.
 4. Use **Work on a project → Clone public repository** with `OWNER/REPO`.
-   Public clones require no token. For private projects choose **Sign in
-   and clone repository**. Checkouts live in `/sandbox/workspace/OWNER/REPO`.
+   Public clones require no token. For private projects choose **Clone private
+   repository**. Checkouts live in `/sandbox/workspace/OWNER/REPO`.
    Choose **Workspace root conversations** for previous root sessions.
-5. For authenticated work use **Repository settings → GitHub sign-in / renew**.
+5. For authenticated work use **Repository settings → GitHub authentication**.
+   AIW also offers sign-in when an operation needs it. You can decline.
+   After signing in, confirm once to continue a safe operation. If a change
+   was submitted or its outcome is unclear, inspect GitHub before acting
+   again. Public reads and public clones can run without signing in.
    Prepare a short-lived fine-grained PAT limited to the intended repositories.
    Use Contents read for cloning, Actions and Metadata read for visibility,
    Issues and Pull requests read/write for authorized maintenance and Contents
@@ -146,7 +150,11 @@ Existing images, policies and sandboxes are never upgraded in place.
    cache daemon in the selected sandbox. A separate exec verifies retrieval
    after login. **Verify GitHub access** checks repository metadata, Git,
    Issues, Pull requests and Actions reads.
-   Neither check proves write permission. Git caches by HTTPS repository path
+   The sandbox status indicates at least one cached sign-in. The project
+   status only checks the selected repository path. Both are local snapshots.
+   Expiry and clearing can look identical. No status proves write permission.
+   Choose **Sandbox administration → Advanced administration** for 1, 8
+   or 24 hours and more details. Git caches by HTTPS repository path
    with an eight-hour default timeout per store. Authenticate again after expiry, daemon loss or
    sandbox restart. **Sandbox administration → Clear sandbox GitHub cache**
    clears all entries in that sandbox. Revoke the PAT on GitHub when done.

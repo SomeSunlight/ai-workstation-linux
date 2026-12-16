@@ -89,9 +89,17 @@ def url(repo):
     return "https://github.com/" + repo + ".git"
 
 
-def run(*args, cwd=None, data=None, env=None, timeout=45):
+def run(*args, cwd=None, data=None, env=None, timeout=45, git_read=False):
     result = sp.run(args, cwd=cwd or ROOT, input=data or b"", stdout=sp.PIPE, stderr=sp.PIPE,
                     env=env, timeout=timeout, check=False)
+    if result.returncode and git_read:
+        error = result.stderr.lower()
+        if b"authentication failed" in error or b"invalid username or token" in error:
+            raise RejectedCredential("GitHub rejected this Git sign-in. Check expiry and repository access.")
+        if b"terminal prompts disabled" in error or b"could not read username" in error:
+            raise AuthenticationRequired("This repository requires a GitHub sign-in.")
+        if b"returned error: 403" in error:
+            raise GitHubError("Git access denied (HTTP 403). Check repository permissions and policy.")
     require(result.returncode == 0, f"{args[0]} failed (exit {result.returncode}).")
     return result.stdout.decode(errors="replace").strip()
 
@@ -152,21 +160,74 @@ def serve_cache():
         os.execl("/usr/bin/git", "git", "credential-cache--daemon", str(path))
 
 
-def token_for(repo):
+class AuthenticationRequired(ValueError):
+    """The caller may offer one interactive sign-in, never an automatic retry."""
+
+    resumable = True
+
+
+class RejectedCredential(AuthenticationRequired):
+    pass
+
+
+class GitHubError(ValueError):
+    """A sanitized diagnostic without remote response text."""
+
+
+def cached_token(repo):
+    # Read only the volatile helper. Never fall back to askpass or other helpers.
     location(repo)
-    data = ("url=" + url(repo) + "\n\n").encode()
-    try:
-        reply = run("git", *git_options(), "credential", "fill", data=data)
-    except ValueError:
-        raise ValueError("Use GitHub sign-in for this repository. Cache may have expired.") from None
-    token = dict(line.split("=", 1) for line in reply.splitlines() if "=" in line).get("password", "")
-    require(re.fullmatch(r"github_pat_[A-Za-z0-9_]+", token), "Expected a fine-grained GitHub token.")
+    reply = run("/usr/bin/git", "credential-cache", "get",
+                data=f"url={url(repo)}\nusername=x-access-token\n\n".encode())
+    return next((line[9:] for line in reply.splitlines()
+                 if re.fullmatch(r"password=github_pat_[A-Za-z0-9_]+", line)), None)
+
+
+def signed_in(repo=""):
+    if repo:
+        return bool(cached_token(repo))
+    # Host-only lookup is used solely for the sandbox-wide boolean. No
+    # repository operation may use an entry returned without a path.
+    reply = run("/usr/bin/git", "credential-cache", "get",
+                data=b"protocol=https\nhost=github.com\nusername=x-access-token\n\n")
+    return any(re.fullmatch(r"password=github_pat_[A-Za-z0-9_]+", line) for line in reply.splitlines())
+
+
+def token_for(repo):
+    token = cached_token(repo)
+    if not token:
+        raise AuthenticationRequired("No saved sign-in for this repository. It may have expired or been cleared.")
     return token
+
+
+def api_error(status, body, authenticated):
+    # Only select fixed messages. Error responses can contain request data.
+    try:
+        response = json.loads(body)
+    except (ValueError, UnicodeError):
+        response = {}
+    message = response.get("message") if isinstance(response, dict) else None
+    message = message.lower() if isinstance(message, str) else ""
+    if status == 401:
+        if "expired" in message:
+            raise RejectedCredential("GitHub reports an expired token (HTTP 401).")
+        raise RejectedCredential("GitHub rejected the token (HTTP 401). Check expiry or revocation.")
+    if status == 429 or status == 403 and "rate limit" in message:
+        raise GitHubError("GitHub rate limit reached. Try again later.")
+    if not authenticated and status in (403, 404):
+        raise AuthenticationRequired("Public access unavailable. Check the repository name or sign in.")
+    if status == 403:
+        if "resource not accessible" in message or "insufficient permissions" in message:
+            raise AuthenticationRequired("Insufficient GitHub permissions (HTTP 403). Check the token's existing grants.")
+        raise GitHubError("GitHub access denied (HTTP 403). Check policy and repository permissions.")
+    if status == 404:
+        raise GitHubError("GitHub resource missing or inaccessible (HTTP 404). Check the name and token scope.")
+    raise GitHubError(f"GitHub REST HTTP {status:03}.")
 
 
 def api(token, endpoint, method="GET", payload=None):
     # No secrets in arguments, output, URLs, git config or logs.
-    data = f'header = "Authorization: Bearer {token}"\n'.encode()
+    data = f'header = "Authorization: Bearer {token}"\n'.encode() if token else b""
     if payload is not None:
         data += b'header = "Content-Type: application/json"\n'
         data += ("data-raw = " + json.dumps(json.dumps(payload)) + "\n").encode()
@@ -175,8 +236,10 @@ def api(token, endpoint, method="GET", payload=None):
                      "https://api.github.com/" + endpoint], input=data, capture_output=True, timeout=30)
     body, _, code = result.stdout.rpartition(b"\n")
     status = int(code) if re.fullmatch(rb"\d{3}", code) else 0
-    require(result.returncode == 0 and 200 <= status < 300,
-            f"GitHub REST curl exit {result.returncode}, HTTP {status:03}.")
+    if result.returncode or not status:
+        raise GitHubError(f"GitHub connection failed (curl exit {result.returncode}). Check the result before retrying.")
+    if not 200 <= status < 300:
+        api_error(status, body, bool(token))
     return json.loads(body)
 
 
@@ -189,13 +252,19 @@ def github(repo, method, resource):
     }
     require(method in patterns and re.fullmatch(patterns[method], resource),
             "Use a repository issue, pull request or discussion comment endpoint.")
+    token = cached_token(repo) if method == "GET" else token_for(repo)
     payload = None
     if method != "GET":
         print(method, repo, resource)
         payload = json.loads(input("JSON object on one line (no secrets): "))
         require(isinstance(payload, dict) and payload, "Expected a nonempty object.")
         require(input("Submit this change? [y/N] ").lower() == "y", "Cancelled.")
-    print(json.dumps(api(token_for(repo), f"repos/{repo}/{resource}", method, payload)))
+    try:
+        result = api(token, f"repos/{repo}/{resource}", method, payload)
+    except AuthenticationRequired as exc:
+        exc.resumable = method == "GET"
+        raise
+    print(json.dumps(result))
 
 
 def identity(repo, token):
@@ -208,18 +277,18 @@ def identity(repo, token):
 
 def authenticate(repo):
     location(repo)
-    print("Use a prepared fine-grained token. If you need to create one, cancel and return.")
-    print("Choose the resource owner and Only select repositories:", repo)
-    print("Short expiry. Read Contents, Actions and Metadata. For authorized workflow maintenance")
-    print("use Issues and Pull requests read/write. Merges and releases belong to the owner.")
-    print("Only for a separately approved push use Contents: Read and write.")
-    print(f"Git keeps this credential in sandbox memory for up to {cache_hours()} hours per store.")
-    print("All processes in this sandbox can access it. Never paste a host credential.")
+    hours = cache_hours()
+    print("GitHub authentication")
+    print(f"AIW remembers this sign-in for {repo} in this sandbox for {hours} hour{'s' if hours != 1 else ''}.")
+    print("All processes in this sandbox can access it.")
+    print("Enter the VALUE of your GitHub Personal Access Token.")
+    print("It starts with github_pat_ and is hidden while typing. Do not enter the token name.")
     require(sys.stdin.isatty(), "Private terminal required.")
     with warnings.catch_warnings():
         warnings.simplefilter("error", getpass.GetPassWarning)
-        token = getpass.getpass("Fine-grained PAT value, not its name (hidden, Enter cancels): ")
-    require(re.fullmatch(r"github_pat_[A-Za-z0-9_]+", token), "Cancelled or invalid token type.")
+        token = getpass.getpass("Token value (Enter cancels): ")
+    require(token, "Sign-in cancelled.")
+    require(re.fullmatch(r"github_pat_[A-Za-z0-9_]+", token), "Expected the value of a fine-grained token.")
     identity(repo, token)
     cache_ready()
     data = f"url={url(repo)}\nusername=x-access-token\npassword={token}\n\n".encode()
@@ -233,7 +302,8 @@ def remote(repo, *args, path=None):
     key = "http." + url(repo) + ".extraHeader"
     env = dict(os.environ, AIW_GIT_HEADER="Authorization: Basic " + encoded)
     return run("git", "-c", "credential.helper=", "-c", "http.followRedirects=false",
-               "--config-env=" + key + "=AIW_GIT_HEADER", *args, cwd=path, env=env, timeout=180)
+               "--config-env=" + key + "=AIW_GIT_HEADER", *args, cwd=path, env=env, timeout=180,
+               git_read=args[0] in ("ls-remote", "clone"))
 
 
 def clone(repo, public=False):
@@ -242,11 +312,15 @@ def clone(repo, public=False):
     if not public:
         token_for(repo)
     path.parent.mkdir(mode=0o700, exist_ok=True)
-    path.mkdir(mode=0o700)
+    if not public:
+        path.mkdir(mode=0o700)
+    # Let Git create the public destination under the launcher's private
+    # umask. Only offer authenticated continuation if Git left no checkout.
     print("Cloning", repo, "using github.com:443. Inspect any interrupted clone in Shell.", flush=True)
     args = ("clone", "--config", "credential.useHttpPath=true", "--", url(repo), str(path))
     if public:
-        run("git", "-c", "credential.helper=", "-c", "http.followRedirects=false", *args, timeout=180)
+        run("git", "-c", "credential.helper=", "-c", "http.followRedirects=false", *args,
+            timeout=180, git_read=True)
     else:
         remote(repo, *args)
     path = checkout(repo)
@@ -268,7 +342,7 @@ def configure_identity(repo):
 def actions(repo):
     path = checkout(repo)
     head = git(path, "rev-parse", "HEAD")
-    runs = api(token_for(repo), f"repos/{repo}/actions/runs?head_sha={head}&per_page=20")["workflow_runs"]
+    runs = api(cached_token(repo), f"repos/{repo}/actions/runs?head_sha={head}&per_page=20")["workflow_runs"]
     print("GitHub Actions for", head)
     if not runs:
         print("No visible runs yet. No CI result inferred.")
@@ -295,7 +369,7 @@ def update(repo):
     print("Fetching", repo, ascii(branch), flush=True)
     run("git", *git_options(), "-c", "http.followRedirects=false", "fetch", "--no-tags",
         "--no-recurse-submodules", "origin", "refs/heads/" + branch + ":" + upstream,
-        cwd=path, timeout=180)
+        cwd=path, timeout=180, git_read=True)
     target = git(path, "rev-parse", upstream)
     require(git(path, "merge-base", before, target) == before, "Ahead or diverged. Review in Shell.")
     clean(path)
@@ -375,6 +449,10 @@ class Blocked(Exception):
 def measure(fn):
     try:
         return "PASS", fn() or ""
+    except AuthenticationRequired:
+        raise
+    except GitHubError as exc:
+        return "FAIL", str(exc)
     except Blocked as exc:
         return "BLOCKED", str(exc)
     except (OSError, sp.SubprocessError, ValueError, KeyError) as exc:
@@ -585,7 +663,7 @@ def access(repo):
     except ValueError:
         print("[BLOCKED] No usable repository credential. Use GitHub sign-in.")
         print("[SKIPPED] Repository REST, Git, Issues, Pull requests and Actions")
-        raise ValueError("Authentication required.") from None
+        raise AuthenticationRequired("Sign in to verify repository access.") from None
     if not check("GitHub identity", lambda: identity(repo, token)["full_name"]):
         print("[SKIPPED] Git, Issues, Pull requests and Actions")
         raise ValueError("Check token expiry and repository selection.")
@@ -612,8 +690,14 @@ def test_push(repo):
 def main(action, repo="", *args):
     os.environ.update(GIT_TERMINAL_PROMPT="0", GIT_ASKPASS="/bin/false", UV_PYTHON_DOWNLOADS="never")
     os.environ.pop("UV_PYTHON", None)
+    if action == "github-status":
+        print("cached" if signed_in(repo) else "missing")
+        return
     if action == "lifetime":
-        print(cache_hours(repo or None))
+        if repo:
+            cache_hours(repo)
+        else:
+            print(cache_hours())
         return
     if action == "session":
         return launch_session(repo, *args)
@@ -684,7 +768,21 @@ def main(action, repo="", *args):
 if __name__ == "__main__":
     try:
         main(*sys.argv[1:])
+    except AuthenticationRequired as exc:
+        action, repo = sys.argv[1:3]
+        if isinstance(exc, RejectedCredential) and action not in ("auth", "public-clone"):
+            with contextlib.suppress(OSError, ValueError, sp.SubprocessError):
+                location(repo)
+                run("/usr/bin/git", "credential-cache", "erase",
+                    data=f"url={url(repo)}\nusername=x-access-token\n\n".encode())
+        print(str(exc), file=sys.stderr)
+        if action in ("clone", "public-clone") and os.path.lexists(location(repo)):
+            exc.resumable = False
+        sys.exit(77 if exc.resumable else 78)
+    except GitHubError as exc:
+        print(str(exc), file=sys.stderr)
+        sys.exit(1)
     except (KeyError, ValueError, OSError, sp.SubprocessError, EOFError, getpass.GetPassWarning) as exc:
         print("[XX]", str(exc) if type(exc) is ValueError else type(exc).__name__,
-              "Check sign-in, selected branch, policy and Shell. No automatic recovery.", file=sys.stderr)
+              file=sys.stderr)
         sys.exit(1)

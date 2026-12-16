@@ -158,6 +158,35 @@ github_login() {
     development --tty auth "$repo" || return
     development --no-tty cache-check "$repo" || fail 'Credential unavailable across exec sessions.'
 }
+github_operation() {
+    local action="$1" repo="$2"
+    shift 2
+    case "$action" in
+        github|author|test-push) development --tty "$action" "$repo" "$@" ;;
+        *) step "Development $action" development --no-tty "$action" "$repo" ;;
+    esac
+}
+login_terminal() { [[ -t 0 && -t 1 ]]; }
+github_with_login() {
+    local action="$1" repo="$2" rc=0 answer
+    shift 2
+    github_operation "$action" "$repo" "$@" || rc=$?
+    # Only the sandbox helper reports these two authentication conditions.
+    # A transport failure or uncertain write must never trigger a replay.
+    [[ "$rc" == 77 || "$rc" == 78 ]] || return "$rc"
+    login_terminal || return "$rc"
+    read -r -p "Sign in to GitHub for $repo now? [y/N] " answer || return "$rc"
+    [[ "$answer" == y || "$answer" == Y ]] || return "$rc"
+    github_login "$repo" || return
+    if [[ "$rc" == 78 ]]; then
+        report 'Signed in. Check the previous result before starting another operation.'
+        return "$rc"
+    fi
+    read -r -p "Continue the requested operation for $repo? [y/N] " answer || return "$rc"
+    [[ "$answer" == y || "$answer" == Y ]] || return "$rc"
+    if [[ "$action" == public-clone ]]; then action=clone; fi
+    github_operation "$action" "$repo" "$@"
+}
 conversation() {
     require_phase "$NAME" Ready
     [[ -t 0 && -t 1 ]] || fail 'Interactive terminal required.'
@@ -211,18 +240,20 @@ case "$ACTION" in
         exec python3 "$ROOT/bin/aiw-cockpit.py" "$ACTION" "$NAME" ;;
     snapshot) host_guard; verify_gateway; osh sandbox get "$NAME" -o json ;;
     denial-logs) host_guard; verify_gateway; osh logs "$NAME" --source sandbox --since 30s -n 200 ;;
-    cache-serve|lifetime|repos|isolation|installed|probe|network|tools|github|logout|branch|switch|actions|author|repo-status|update|clone|public-clone|access|auth|test-push)
+    cache-serve|lifetime|github-status|repos|isolation|installed|probe|network|tools|github|logout|branch|switch|actions|author|repo-status|update|clone|public-clone|access|auth|test-push)
         runtime_check; verify_gateway; require_phase "$NAME" Ready
         case "$ACTION" in
             cache-serve) development --no-tty cache-serve ;;
-            lifetime) development --no-tty lifetime "${3:-}" ;;
+            lifetime|github-status) development --no-tty "$ACTION" "${3:-}" ;;
             probe) development --no-tty probe "${3:?Specify checks}" ;;
             tools) development --no-tty "$ACTION" "${3:-all}" ;;
             network) development --no-tty network "${3:-github}" ;;
             repos|isolation|installed|logout) development --no-tty "$ACTION" ;;
             auth) github_login "${3:?Specify OWNER/REPO}" ;;
-            github) development --tty github "${3:?Specify OWNER/REPO}" "${4:?Specify method}" "${5:?Specify resource}" ;;
-            author|switch|test-push) development --tty "$ACTION" "${3:?Specify OWNER/REPO}" ;;
+            github) github_with_login github "${3:?Specify OWNER/REPO}" "${4:?Specify method}" "${5:?Specify resource}" ;;
+            author|test-push|access|actions|update|public-clone|clone)
+                github_with_login "$ACTION" "${3:?Specify OWNER/REPO}" ;;
+            switch) development --tty "$ACTION" "${3:?Specify OWNER/REPO}" ;;
             *) step "Development $ACTION" development --no-tty "$ACTION" "${3:?Specify OWNER/REPO}" ;;
         esac ;;
     upload|download)
@@ -232,5 +263,5 @@ case "$ACTION" in
     policy) host_guard; verify_gateway; osh policy get "$NAME" --full ;;
     follow) host_guard; verify_gateway; osh logs --tail "$NAME" ;;
     logs) host_guard; verify_gateway; osh logs "$NAME" ;;
-    *) fail 'Usage: aiw codex list | install NAME [--allow-npm] | status|start|stop|login|login-status|shell|monitor|policy|follow|logs|isolation|denial|preflight|installed|repos|logout NAME | lifetime NAME [1|8|24] | network NAME [github|python|node] | tools NAME [git|python|node|all] | github NAME OWNER/REPO METHOD RESOURCE | chat|resume|sessions NAME [OWNER/REPO] | auth|clone|public-clone|project-shell|branch|switch|repo-status|author|update|access|actions|test-push NAME OWNER/REPO | upload|download NAME SOURCE DESTINATION' ;;
+    *) fail 'Usage: aiw codex list | install NAME [--allow-npm] | status|start|stop|login|login-status|shell|monitor|policy|follow|logs|isolation|denial|preflight|installed|repos|logout NAME | github-status NAME [OWNER/REPO] | lifetime NAME [1|8|24] | network NAME [github|python|node] | tools NAME [git|python|node|all] | github NAME OWNER/REPO METHOD RESOURCE | chat|resume|sessions NAME [OWNER/REPO] | auth|clone|public-clone|project-shell|branch|switch|repo-status|author|update|access|actions|test-push NAME OWNER/REPO | upload|download NAME SOURCE DESTINATION' ;;
 esac

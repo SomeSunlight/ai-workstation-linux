@@ -186,12 +186,18 @@ to its branch or PR are authorized by this issue.
 
 ### Development preflight evidence — OpenShell 0.1.10
 
-The owner accepted the preceding cockpit hierarchy and observed working
-offline tools, GitHub, PyPI, npm and host visibility checks. The prior
-negative result was curl 7 with HTTP and CONNECT 000. It remains
-inconclusive. Recheck the combined report and retry flow on the updated
-host with an empty sandbox, then with the optional npm profile where
-already configured. Confirm that no prompt is approved automatically.
+The owner accepted the cockpit hierarchy and reported **8 passed, 0
+blocked, 0 failed** for the complete development preflight on AIW-Linux
+at 88b0fba. The earlier curl 7 with HTTP and CONNECT 000 remains
+inconclusive on its own. The successful run does not establish results
+for other sandbox profiles or lifecycle changes.
+
+To qualify the updated authentication launcher on the host, sign in
+through the hidden prompt, exit the cockpit, reopen it and check the
+sandbox and project indicators. Verify access in a new session. Check
+that an unrelated repository has no cached sign-in. Use a disposable
+sandbox to test explicit clearing and renewal without interrupting work.
+Keep tokens out of all evidence.
 
 The pinned [sandbox detail and log formatter](https://github.com/ai-openshell/openshell/blob/v0.1.10/crates/openshell-cli/src/run.rs)
 provide effective policy, identity and timestamped sandbox log text.

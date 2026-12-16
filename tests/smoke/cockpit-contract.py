@@ -14,6 +14,18 @@ spec.loader.exec_module(c)
 
 
 class CockpitContract(unittest.TestCase):
+    def test_local_auth_status_and_advanced_duration(self):
+        with patch.object(c, "invoke", side_effect=["cached", "missing", OSError()]) as run:
+            self.assertIn("one or more", c.github_status("box"))
+            self.assertIn("Not signed in", c.github_status("box", "owner/project"))
+            run.assert_called_with("codex", "github-status", "box", "owner/project", capture=True)
+            self.assertEqual(c.github_status("box"), "Unknown")
+        with patch.object(c, "ask", side_effect=["3", "4", "0"]), \
+             patch.object(c, "invoke", side_effect=["8", 0]) as run:
+            c.advanced_admin("box")
+            run.assert_called_with("codex", "lifetime", "box", "24")
+            self.assertEqual(run.call_count, 2)
+
     def test_native_inventory_pagination_and_unknown(self):
         pages = [
             {"sandboxes": [{"name": "b", "phase": "Stopped"}], "next_page_token": "next"},
@@ -26,7 +38,8 @@ class CockpitContract(unittest.TestCase):
             with self.assertRaises(KeyError):
                 c.inventory("hermes")
 
-    def test_numbered_project_navigation(self):
+    @patch.object(c, "github_status", return_value="Not signed in")
+    def test_numbered_project_navigation(self, status):
         with patch.object(c, "inventory", return_value=[("one", "Ready")]), \
              patch.object(c, "invoke", side_effect=["", "org/example", "feature", 0, "feature", "", ""]), \
              patch.object(c, "ask", side_effect=["1", "1", "2", "0", "0", "0"]), \
@@ -35,7 +48,8 @@ class CockpitContract(unittest.TestCase):
             c.invoke.assert_any_call("codex", "resume", "one", "org/example")
             output.assert_any_call("\n--- one / org/example [feature] ---")
 
-    def test_empty_workspace_and_login(self):
+    @patch.object(c, "github_status", return_value="Not signed in")
+    def test_empty_workspace_and_login(self, status):
         with patch.object(c, "repositories", return_value=[]), patch.object(c, "invoke") as run:
             for signed_in, action in [(False, "login"), (True, "chat")]:
                 with patch.object(c, "ask", side_effect=["3", "1", "0", "0"]):
@@ -148,7 +162,8 @@ class CockpitContract(unittest.TestCase):
              patch.object(c, "invoke", side_effect=[1, 0]):
             self.assertIsNone(c.codex_group("one", "admin", True))
 
-    def test_project_groups_refresh_after_switch(self):
+    @patch.object(c, "github_status", return_value="Not signed in")
+    def test_project_groups_refresh_after_switch(self, status):
         with patch.object(c, "ask", side_effect=["5", "1", "2", "1", "0", "6", "2", "2", "0", "0"]), \
              patch.object(c, "invoke", side_effect=["old", 0, 0, "new", 1, 130, 0]) as run, \
              patch("builtins.print") as output:
