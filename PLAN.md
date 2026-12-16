@@ -261,7 +261,7 @@ Owner reports WSL import and immutable checkout succeeded; host installation tim
 Owner confirms greenfield Windows/Linux host installation and UI launch succeeded after the sudo and WSL identity fixes. The flat command menu is rejected for daily use. Pause further owner agent testing until a coherent operator candidate. Scope within #20 / PR #21; #4, #15, #16/#17 and #18 are the actual baseline references. No migration, second registry, hidden lifecycle changes or automatic merge.
 
 - [ ] Finish progress/prompt separation and verification at all interactive stage boundaries (initial Codex sudo, Hermes bundle/apply and two-second first-feedback correction implemented with focused foreground regression; CI and full cockpit audit pending); host/Codex sudo and Hermes vendor setup/apply; two-second first feedback for monitored noninteractive stages. Test success, failure, cancellation, cached/expired authorization and foreground vendor input.
-- [ ] Inspect pinned native OpenShell/Agent Configs contracts and actual earlier cockpit. Design state discovery (absent vs unknown vs Ready/Stopped/Error), names, provider/model and backend scope; only expose actions whose prerequisites are verified. No unsupported session or lifecycle claims.
+- [x] Inspect pinned native OpenShell/Agent Configs contracts and actual earlier cockpit. Design state discovery (absent vs unknown vs Ready/Stopped/Error), names, provider/model and backend scope; only expose actions whose prerequisites are verified. No unsupported session or lifecycle claims.
 - [ ] Implement explicit user-named multiple Codex and Hermes sandboxes; preserve distinct gateway/workspace and upstream ownership; prove creating a second sandbox does not replace an existing one. Evaluate native multi-sandbox desired state vs independent deployments on a supported gateway; no implicit apply/replacement or custom registry.
 - [ ] Restore accepted Hermes functional coverage where supported: numbered selection, new/continue/list/select conversations, explicit start/stop, shell, status/diagnostics, previous provider/model configuration including approved private Dispatcher, channel pairing and native backup guidance. Upstream Fabric terminal starts a new conversation and does not guarantee native resume; qualify native supported alternative, document/bring material parity blockers to owner instead of faking success. Verify data retention independently of session resume.
 - [ ] Implement discoverable upload/download for selected sandbox (#15), files/directories, Linux source/destination paths, explicit overwrite consent, cancel, no extra mounts or bypass. Native OpenShell v0.1.10 conformance covers transfers and workspace restrictions; test round trips and no cross-sandbox routing.
@@ -518,7 +518,7 @@ those and all sandbox, project, policy and release boundaries.
 
 - [x] Keep every action in its current menu until explicit 0 or invalidation.
   Refresh changed state and test success, failure and cancellation paths.
-- [ ] Inspect pinned native evidence for policy and denial attribution.
+- [x] Inspect pinned native evidence for policy and denial attribution.
 - [ ] Add project-independent complete and individual checks, tool inventory,
   concise results, details and selective retries with deterministic tests.
 - [ ] Document observations, push branch, update the draft and monitor CI.
@@ -527,3 +527,18 @@ Navigation checkpoint — 19 cockpit tests passed locally. Explicit 0
 returns one level. Cancellation, failure and invalid choices stay in
 place. Branch changes refresh the label and a stopped sandbox leaves
 its Ready actions. Hermes deployment management retains the selection.
+
+Pinned OpenShell 0.1.10 findings (152c59d3178039e3fbb4a5595f9fff7216a6be92)
+- [x] Confirm effective sandbox policy JSON and sandbox-scoped supervisor
+  log transport. Match only native OCSF transparent TCP policy denials
+  with the exact probe process, destination and lifetime. No raw logs in
+  results. Missing PID, time, identity or policy context stays inconclusive.
+
+### CI repair in the UX batch (#20)
+
+Both bbfae2a runs passed source/operator, context, upstream and Hermes.
+Ubuntu returned 404 for Python 3.12 packages at 3.12.3-1ubuntu0.19
+in jobs 153576329044 and 153576271854. The failure preceded image tests.
+- [x] Refresh signed APT indexes without stale HTTP cache and retry
+  acquisition once before installation. Preserve dependencies and fail
+  closed if the archive remains incomplete.
