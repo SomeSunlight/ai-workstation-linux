@@ -57,4 +57,11 @@ sandbox_session --no-tty /bin/sh -ec '
 '
 development --no-tty repos
 development --no-tty tools all
+development --no-tty installed
+development --no-tty probe git,python,node,host | python3 -c '
+import json, sys
+rows = json.load(sys.stdin)
+assert set(rows) == {"git", "python", "node", "host"}
+assert all(row["status"] == "PASS" for row in rows.values()), rows
+'
 echo '[OK] Private first invocation and empty sandbox repository inventory.'

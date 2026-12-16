@@ -5,6 +5,7 @@ import shutil
 import tempfile
 import time
 import getpass
+import io
 import json
 import os
 from pathlib import Path
@@ -316,20 +317,21 @@ class Blocked(Exception):
     """A probe could not establish the requested property."""
 
 
-def check(label, fn):
-    print("[..]", label, flush=True)
+def measure(fn):
     try:
-        detail = fn()
+        return "PASS", fn() or ""
     except Blocked as exc:
-        print("[BLOCKED]", label, str(exc))
-        return False
+        return "BLOCKED", str(exc)
     except (OSError, sp.SubprocessError, ValueError, KeyError) as exc:
         # Only fixed diagnostics from our own checks, never tool stderr.
-        reason = str(exc) if type(exc) is ValueError else type(exc).__name__
-        print("[FAIL]", label, reason)
-        return False
-    print("[PASS]", label, detail or "")
-    return True
+        return "FAIL", str(exc) if type(exc) is ValueError else type(exc).__name__
+
+
+def check(label, fn):
+    print("[..]", label, flush=True)
+    status, detail = measure(fn)
+    print(f"[{status}]", label, detail)
+    return status == "PASS"
 
 
 def git_fixture(path, env):
@@ -394,17 +396,28 @@ def isolation():
     return "No listed host paths or forwarded agent visible. Verify mounts separately."
 
 
-def http_probe(host, negative=False):
-    result = sp.run(["/usr/bin/curl", "-qsS", "--max-time", "12", "-o", "/dev/null",
-                     "-w", "%{http_code} %{http_connect}", "https://" + host + "/"],
-                    capture_output=True, timeout=15)
+def http_probe(host, negative=False, evidence=None):
+    args = ["/usr/bin/curl", "-qsS", "--max-time", "12", "-o", "/dev/null",
+            "-w", "%{http_code} %{http_connect}", "https://" + host + "/"]
+    if evidence is None:
+        result = sp.run(args, capture_output=True, timeout=15)
+    else:
+        start = time.time_ns() // 1_000_000
+        with sp.Popen(args, stdout=sp.PIPE, stderr=sp.DEVNULL) as proc:
+            try:
+                output, _ = proc.communicate(timeout=15)
+            except BaseException:
+                proc.kill()
+                raise
+            result = sp.CompletedProcess(args, proc.returncode, output)
+            evidence.update(pid=proc.pid, start=start, end=time.time_ns() // 1_000_000)
     match = re.fullmatch(rb"(\d{3}) (\d{3})", result.stdout)
     status, tunnel = map(int, match.groups()) if match else (0, 0)
     detail = f"curl exit {result.returncode}, HTTP {status:03}, CONNECT {tunnel:03}"
     if negative:
-        if tunnel == 403:
-            return detail + ". Confirm gateway denial in logs."
-        if status == 403 or result.returncode or not status:
+        if evidence is not None and match:
+            evidence["eligible"] = status == 0 and result.returncode in (7, 56)
+        if status in (403, 0):
             raise Blocked(detail + ". Denial unproven. Inspect gateway logs and policy.")
         raise ValueError(detail + ". Unexpected response from denial target.")
     require(result.returncode == 0 and 200 <= status < 400, detail)
@@ -455,23 +468,59 @@ def npm_network(path, env):
     return NODE + " npm registry ping"
 
 
-def network(selection):
+def network_checks(selection):
     require(selection in ("github", "python", "node"), "Select github, python or node.")
     if selection == "github":
         ok = check("GitHub HTTPS", lambda: http_probe("github.com"))
-        ok &= check("GitHub API", lambda: http_probe("api.github.com"))
-    else:
+        return check("GitHub API", lambda: http_probe("api.github.com")) and ok
+    with fixture() as (path, env):
+        for key in ("HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy",
+                    "SSL_CERT_FILE", "SSL_CERT_DIR", "NODE_EXTRA_CA_CERTS"):
+            if key in os.environ:
+                env[key] = os.environ[key]
+        if selection == "python":
+            ok = check("Python HTTPS", lambda: python_network(path, env))
+            return check("uv HTTPS", lambda: uv_network(path, env)) and ok
+        return check("npm HTTPS", lambda: npm_network(path, env))
+
+
+def network(selection):
+    require(network_checks(selection), "Network check incomplete. Inspect effective policy. No grants changed.")
+
+
+def installed_tools():
+    for name, binary in (("git", GIT), ("python3", PYTHON), ("uv", UV), ("node", NODE),
+                         ("npm", NPM), ("curl", "/usr/bin/curl"), ("jq", "/usr/bin/jq"),
+                         ("shellcheck", "/usr/bin/shellcheck")):
+        resolved = shutil.which(name)
+        command = [NODE, NPM] if binary == NPM else [binary]
         with fixture() as (path, env):
-            for key in ("HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "http_proxy", "https_proxy", "no_proxy",
-                        "SSL_CERT_FILE", "SSL_CERT_DIR", "NODE_EXTRA_CA_CERTS"):
-                if key in os.environ:
-                    env[key] = os.environ[key]
-            if selection == "python":
-                ok = check("Python HTTPS", lambda: python_network(path, env))
-                ok &= check("uv HTTPS", lambda: uv_network(path, env))
-            else:
-                ok = check("npm HTTPS", lambda: npm_network(path, env))
-    require(ok, "Network check incomplete. Inspect effective policy. No grants changed.")
+            status, version = measure(lambda: run(*command, "--version", cwd=path, env=env).split("\n")[0])
+        print(f"{name}: {version if status == 'PASS' else 'unavailable'} ({binary})")
+        if not resolved or os.path.realpath(resolved) != binary:
+            print("  PATH:", ascii(os.path.realpath(resolved)) if resolved else "missing")
+
+
+def probe(key):
+    evidence = {}
+    local = {"git": git_fixture, "python": python_fixture, "node": node_fixture}
+    online = {"github": "github", "pypi": "python", "npm": "node"}
+
+    def execute():
+        if key in local:
+            with fixture() as (path, env):
+                return local[key](path, env)
+        if key in online:
+            return network(online[key])
+        if key == "host":
+            return isolation()
+        if key == "denial":
+            return http_probe("example.com", negative=True, evidence=evidence)
+        raise ValueError("Unknown check.")
+
+    with contextlib.redirect_stdout(io.StringIO()) as details:
+        status, detail = measure(execute)
+    return {"status": status, "detail": (details.getvalue() + detail).strip(), "evidence": evidence}
 
 
 def access(repo):
@@ -508,6 +557,11 @@ def test_push(repo):
 def main(action, repo="", *args):
     os.environ.update(GIT_TERMINAL_PROMPT="0", GIT_ASKPASS="/bin/false", UV_PYTHON_DOWNLOADS="never")
     os.environ.pop("UV_PYTHON", None)
+    if action == "probe":
+        print(json.dumps({key: probe(key) for key in repo.split(",")}))
+        return
+    if action == "installed":
+        return installed_tools()
     if action == "github":
         require(len(args) == 2, "Specify method and resource.")
         return github(repo, *args)

@@ -50,15 +50,17 @@ def invoke(*args, capture=False, env=None):
     try:
         if capture:
             return subprocess.run([str(CLI), *args], text=True, capture_output=True,
-                                  stdin=subprocess.DEVNULL, timeout=30, env=env, check=True).stdout
+                                  stdin=subprocess.DEVNULL, timeout=240 if args[:2] == ("codex", "probe") else 30,
+                                  env=env, check=True).stdout
         if args[-1] == "logs" or len(args) > 1 and args[1] == "logs":
             print("[..] Reading logs — Ctrl+C returns to the menu.", flush=True)
         else:
             print("[..] " + " ".join(args[:2]) + " — follow terminal prompts or progress.", flush=True)
         # Only read-only, noninteractive host and sandbox status probes get a
         # separate heartbeat. Vendor prompts and log following own the terminal.
-        if args[0] in ("status", "verify") or len(args) > 1 and args[0] in ("codex", "hermes") and args[1] == "status":
-            with progress("Reading status"):
+        if (args[0] in ("status", "verify") or args[:2] == ("codex", "installed") or
+                len(args) > 1 and args[0] in ("codex", "hermes") and args[1] == "status"):
+            with progress("Reading installed tools" if args[:2] == ("codex", "installed") else "Reading status"):
                 rc = subprocess.run([str(CLI), *args], env=env, stdin=subprocess.DEVNULL).returncode
         else:
             rc = subprocess.run([str(CLI), *args], env=env).returncode
@@ -186,15 +188,188 @@ LOGIN = ("Sign in with ChatGPT (device code)", "login")
 AUTH = ("GitHub sign-in / renew", "auth")
 
 
+CHECKS = {
+    "git": "Git", "python": "Python and uv", "node": "Node.js and npm",
+    "github": "GitHub connectivity", "pypi": "Python package access",
+    "npm": "npm registry", "host": "Host isolation checks", "denial": "Network isolation verification",
+}
+NETWORK = {
+    "github": (("/usr/bin/curl", "github.com"), ("/usr/bin/curl", "api.github.com")),
+    "pypi": (("/opt/aiw-python/bin/python3.14", "pypi.org"),
+             ("/opt/aiw-python/bin/python3.14", "files.pythonhosted.org"),
+             ("/usr/local/bin/uv", "pypi.org")),
+    "npm": (("/opt/node/bin/node", "registry.npmjs.org"),),
+}
+PROBE_ERRORS = (ValueError, TypeError, KeyError, OSError, subprocess.SubprocessError)
+DENIED = re.compile(
+    r"\[(\d{1,12})\.(\d{3})\] \[sandbox\] \[OCSF \] \[ocsf\] "
+    r"NET:OPEN \[MED\] DENIED /usr/bin/curl\(([1-9]\d{0,9})\) -> example\.com:443 "
+    r"\[reason:transparent_tcp_policy_denied\]"
+)
+
+
+def snapshot(name):
+    data = json.loads(invoke("codex", "snapshot", name, capture=True))
+    if (data["name"] != name or data["workspace"] != "default" or not isinstance(data["id"], str)
+            or not data["id"] or str(data["phase"]).lower() != "ready"):
+        raise ValueError("Cannot identify Ready sandbox")
+    identity = (data["id"], data.get("main_process_instance_id"), data.get("revision"))
+    return identity, data["policy"]
+
+
+def network_grants(policy):
+    rules = policy["network_policies"]
+    if not isinstance(rules, dict) or not all(isinstance(rule, dict) for rule in rules.values()):
+        raise ValueError("Invalid rules")
+    return {(binary["path"], endpoint["host"]) for rule in rules.values()
+            for binary in rule.get("binaries", []) for endpoint in rule.get("endpoints", [])
+            if endpoint["port"] == 443}
+
+
+def matching_denial(lines, evidence):
+    if not isinstance(evidence, dict) or evidence.get("eligible") is not True:
+        return False
+    pid, start, end = (evidence.get(key) for key in ("pid", "start", "end"))
+    if not all(type(n) is int and n > 0 for n in (pid, start, end)) or not 0 <= end - start <= 15000:
+        return False
+    for line in lines.splitlines():
+        match = DENIED.fullmatch(line)
+        if match and int(match[3]) == pid and start <= int(match[1] + match[2]) <= end:
+            return True
+    return False
+
+
+def correlate(name, identity, row):
+    # The CLI scopes its log request to this sandbox. Never display or persist raw logs.
+    if not identity or row["status"] != "BLOCKED" or not isinstance(row.get("evidence"), dict):
+        return
+    if row["evidence"].get("eligible") is not True:
+        return
+    for delay in (0, .5, 1):
+        time.sleep(delay)
+        try:
+            logs = invoke("codex", "denial-logs", name, capture=True)
+        except PROBE_ERRORS:
+            return
+        if matching_denial(logs, row["evidence"]):
+            try:
+                if snapshot(name)[0] != identity:
+                    return
+            except PROBE_ERRORS:
+                return
+            row["status"] = "PASS"
+            row["detail"] = row["detail"].split(". Denial unproven")[0] + (
+                f". Matched {name} supervisor policy denial for /usr/bin/curl "
+                f"(PID {row['evidence']['pid']}) to example.com:443 during this probe.")
+            return
+
+
+def run_checks(name, keys):
+    results = {}
+    pending = list(keys)
+    identity = None
+    if any(key in NETWORK or key == "denial" for key in pending):
+        try:
+            with progress("Checking sandbox identity and effective network policy"):
+                identity, policy = snapshot(name)
+                grants = network_grants(policy)
+        except PROBE_ERRORS:
+            grants = None
+        for key in NETWORK:
+            if key not in pending or grants is not None and all(pair in grants for pair in NETWORK[key]):
+                continue
+            pending.remove(key)
+            results[key] = {"status": "BLOCKED" if grants is None else "SKIPPED",
+                            "detail": "Cannot verify policy. Inspect Effective policy." if grants is None else
+                                      "No matching explicit HTTPS grant. Check the selected sandbox profile."}
+    if "denial" in pending:
+        print("Reject any example.com request. Do not approve a network exception.", flush=True)
+    if pending:
+        label = CHECKS[pending[0]] if len(pending) == 1 else f"{len(pending)} development checks"
+        with progress("Running " + label):
+            try:
+                payload = json.loads(invoke("codex", "probe", name, ",".join(pending), capture=True))
+            except PROBE_ERRORS:
+                payload = {}
+            for key in pending:
+                row = payload.get(key) if isinstance(payload, dict) else None
+                if (not isinstance(row, dict) or row.get("status") not in ("PASS", "BLOCKED", "FAIL")
+                        or not isinstance(row.get("detail"), str)):
+                    row = {"status": "BLOCKED", "detail": "Check sandbox readiness and retry."}
+                if key == "denial":
+                    if row["status"] == "PASS":
+                        row = {"status": "BLOCKED", "detail": "Missing independent denial evidence."}
+                    correlate(name, identity, row)
+                results[key] = row
+    return {key: results[key] for key in keys}
+
+
+def summary(results, details=False):
+    for key, row in results.items():
+        print(f"[{row['status']}] {CHECKS[key]}")
+        if details:
+            for line in row["detail"].splitlines():
+                print("  " + "".join(ch for ch in line if ch.isprintable()))
+            if row["status"] == "FAIL":
+                print("  " + ("Inspect policy and connectivity." if key in NETWORK or key == "denial"
+                              else "Inspect sandbox mounts and agents." if key == "host"
+                              else "Check installed tool paths and image versions."))
+    states = [row["status"] for row in results.values()]
+    print(" · ".join(f"{states.count(code)} {word}" for code, word in
+                     (("PASS", "passed"), ("BLOCKED", "blocked"), ("FAIL", "failed"), ("SKIPPED", "skipped"))
+                     if code != "SKIPPED" or code in states))
+
+
+def results_menu(name, keys):
+    results = {}
+    while True:
+        try:
+            results.update(run_checks(name, keys))
+        except KeyboardInterrupt:
+            print("Check cancelled.")
+            if not results:
+                return
+        summary(results)
+        retry = [key for key, row in results.items() if row["status"] in ("FAIL", "BLOCKED")]
+        entries = [("Show details", "details")]
+        if retry:
+            entries.append(("Repeat unsuccessful checks", "repeat"))
+        while True:
+            action = choose(f"{name} / Results", entries)
+            if action is None:
+                return
+            if action == "repeat":
+                keys = retry
+                break
+            summary(results, details=True)
+
+
+def development_menu(name):
+    while True:
+        action = choose(f"{name} / Development environment", [
+            ("Run complete development preflight", "all"),
+            ("Run individual checks", "individual"),
+            ("Show installed development tools", "installed")])
+        if action is None:
+            return
+        if action == "all":
+            results_menu(name, list(CHECKS))
+        elif action == "installed":
+            invoke("codex", "installed", name)
+        else:
+            while True:
+                key = choose(f"{name} / Individual checks", [(label, key) for key, label in CHECKS.items()])
+                if key is None:
+                    break
+                results_menu(name, [key])
+
+
 def codex_group(name, group, signed_in):
+    if group == "development":
+        development_menu(name)
+        return signed_in
     groups = {
         "transfer": [("Upload file/directory", "upload"), ("Download file/directory", "download")],
-        "development": [("Offline Git, Python/uv and Node/npm checks", "all"),
-                        ("Offline Git only", "git"), ("Offline Git and Python/uv", "python"),
-                        ("Offline Git and Node/npm", "node"),
-                        ("Network: GitHub HTTPS", "network-github"),
-                        ("Network: Python and uv to PyPI", "network-python"),
-                        ("Network: npm registry (requires approved npm policy)", "network-node")],
         "diagnostics": [("Full upstream status", "status"), ("Sandbox logs", "logs"),
                         ("Follow live sandbox logs", "follow"), ("Effective policy", "policy"),
                         ("Check host exposure offline", "isolation"),
@@ -207,12 +382,7 @@ def codex_group(name, group, signed_in):
         action = choose(f"{name} / {group}", groups[group])
         if action is None:
             return signed_in
-        if group == "development":
-            if action.startswith("network-"):
-                invoke("codex", "network", name, action.removeprefix("network-"))
-            else:
-                invoke("codex", "tools", name, action)
-        elif action in ("upload", "download"):
+        if action in ("upload", "download"):
             transfer("codex", name, action)
         else:
             rc = invoke("codex", action, name)
@@ -562,4 +732,9 @@ def main():
 
 
 if __name__ == "__main__":
+    if len(sys.argv) == 3 and sys.argv[1] in ("preflight", "denial"):
+        selected = list(CHECKS) if sys.argv[1] == "preflight" else ["denial"]
+        report = run_checks(sys.argv[2], selected)
+        summary(report, details=True)
+        sys.exit(int(any(row["status"] in ("FAIL", "BLOCKED") for row in report.values())))
     main()

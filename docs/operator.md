@@ -150,9 +150,9 @@ Existing images, policies and sandboxes are never upgraded in place.
    with a one-hour timeout. Authenticate again after expiry, daemon loss or
    sandbox restart. **Sandbox administration → Clear sandbox GitHub cache**
    clears all entries in that sandbox. Revoke the PAT on GitHub when done.
-   **Development environment** runs a disposable Git commit and readback.
-   Select Python/uv, Node/npm or both for offline reference programs. The
-   checks use private temporary directories and a clean tool environment.
+   **Development environment** provides complete and individual checks
+   plus a tool inventory. Offline programs use private temporary directories
+   and a clean tool environment.
    The dev2 image makes the copied /opt toolchains root-owned. Older images
    keep their original ownership and still require read-only policy enforcement.
    Run project-specific installs and tests in **Open project shell** only
@@ -177,7 +177,25 @@ Use `aiw codex ACTION NAME OWNER/REPO` for `auth`, `access`, `clone`,
 the sandbox name with `repos`, `logout`, `isolation`, `denial`, `policy`, `logs`
 and `follow`. Use `aiw codex monitor` for the dedicated gateway.
 
-The following checks work in an empty sandbox. Run them independently.
+### Development preflight
+
+Choose **Development environment → Run complete development preflight**
+or use `aiw codex preflight NAME`. No repository or sign-in is needed.
+AIW exercises Git, Python/uv and Node/npm, then checks the approved
+network destinations, host exposure and negative egress. Reject any
+request for example.com. Network checks look for explicit executable
+and destination pairs on port 443 in the effective sandbox policy.
+Missing optional grants result in SKIPPED. An unreadable policy blocks
+positive network checks. Local checks still run.
+
+**Show details** expands the results without rerunning anything.
+**Repeat unsuccessful checks** refreshes only FAIL and BLOCKED rows
+and retains all other results. Use **Run individual checks** to run one
+row, including just Python or Node without Git. **Show installed
+development tools** or `aiw codex installed NAME` lists installed
+versions and paths, including discrepancies with PATH resolution.
+
+The following CLI checks also work in an empty sandbox.
 
 - `aiw codex tools NAME [git|python|node|all]` runs offline fixtures.
   The default is all. Each selection includes Git. Check the printed PATH
@@ -194,6 +212,16 @@ BLOCKED means evidence or a prerequisite is missing. SKIPPED means a
 check was omitted by selection or because another check blocked it.
 Review effective policy with `aiw codex policy NAME` before investigating
 failures. No diagnostic changes policy or authorizes requests.
+
+For the denial probe AIW records the curl PID and its execution interval.
+It queries the dedicated gateway for the named sandbox's recent supervisor
+logs and requires an exact OCSF transparent TCP policy denial for that
+PID, /usr/bin/curl and example.com:443 inside the interval. It rechecks
+sandbox identity and revision before reporting PASS. Connection errors,
+a standalone 403, missing or delayed events, unmatched PIDs or changes
+of identity cannot establish a denial. Check **Diagnostics and monitoring**
+for the effective policy and logs. Do not infer full host isolation from
+one matched denial. Raw log lines are excluded from the report.
 
 For Issue and PR maintenance use
 `aiw codex github NAME OWNER/REPO METHOD RESOURCE`. Examples include

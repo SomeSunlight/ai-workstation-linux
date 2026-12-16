@@ -55,13 +55,77 @@ class CockpitContract(unittest.TestCase):
                           " 4) System administration", " 0) Exit"])
 
     def test_independent_diagnostics(self):
-        with patch.object(c, "ask", side_effect=["3", "0", "6", "0", "5", "0", "6", "0"]), \
-             patch.object(c, "invoke") as run:
-            for group, args in [("development", ("tools", "python")),
-                                ("development", ("network", "python")),
-                                ("diagnostics", ("isolation",)), ("diagnostics", ("denial",))]:
-                c.codex_group("one", group, False)
-                run.assert_called_with("codex", args[0], "one", *args[1:])
+        with patch.object(c, "ask", side_effect=["5", "6", "0"]), patch.object(c, "invoke") as run:
+            c.codex_group("one", "diagnostics", False)
+            self.assertEqual([call.args[1] for call in run.call_args_list], ["isolation", "denial"])
+
+    def test_development_disclosure(self):
+        with patch.object(c, "ask", side_effect=["1", "2", "2", "6", "0", "3", "0"]), \
+             patch.object(c, "results_menu") as results, patch.object(c, "invoke") as run:
+            c.development_menu("one")
+            self.assertEqual([call.args[1] for call in results.call_args_list],
+                             [list(c.CHECKS), ["python"], ["npm"]])
+            run.assert_called_once_with("codex", "installed", "one")
+
+    def test_retry_and_details(self):
+        first = {key: {"status": state, "detail": "technical detail"}
+                 for key, state in zip(c.CHECKS, ["PASS", "FAIL", "BLOCKED", "SKIPPED"])}
+        second = {key: {"status": "PASS", "detail": "fixed"} for key in ("python", "node")}
+        with patch.object(c, "ask", side_effect=["1", "2", "0"]), patch("builtins.print") as output, \
+             patch.object(c, "run_checks", side_effect=[dict(first), second]) as run:
+            c.results_menu("one", list(first))
+            self.assertEqual(run.call_count, 2)
+            run.assert_called_with("one", ["python", "node"])
+            output.assert_any_call("1 passed · 1 blocked · 1 failed · 1 skipped")
+            output.assert_any_call("3 passed · 0 blocked · 0 failed · 1 skipped")
+            output.assert_any_call("  technical detail")
+
+    def snapshot_json(self, profile="policy-node.yaml", name="one", uid="id"):
+        policy = json.loads((ROOT / "agents/codex" / profile).read_text())
+        return json.dumps(dict(name=name, id=uid, workspace="default", phase="Ready", policy=policy))
+
+    def test_full_run_follows_effective_policy(self):
+        for snapshot, state in [(self.snapshot_json(), "PASS"), (self.snapshot_json("policy.yaml"), "SKIPPED"),
+                                (self.snapshot_json(name="wrong"), "BLOCKED"), ("{}", "BLOCKED")]:
+            def reply(agent, action, name, *args, **kwargs):
+                self.assertEqual((agent, name), ("codex", "one"))
+                self.assertIn(action, ("snapshot", "probe"))
+                if action == "snapshot":
+                    return snapshot
+                self.assertEqual("npm" in args[0].split(","), state == "PASS")
+                return json.dumps({key: {"status": "PASS", "detail": "ok"} for key in args[0].split(",")})
+            with patch.object(c, "invoke", side_effect=reply) as run:
+                result = c.run_checks("one", list(c.CHECKS))
+                self.assertEqual(run.call_count, 2)
+                self.assertEqual(result["npm"]["status"], state)
+                self.assertEqual(result["git"]["status"], "PASS")
+                self.assertEqual(result["denial"]["status"], "BLOCKED")
+                self.assertEqual(list(result), list(c.CHECKS))
+
+    def test_exact_native_denial_only(self):
+        line = ("[1234.567] [sandbox] [OCSF ] [ocsf] NET:OPEN [MED] DENIED /usr/bin/curl(42)"
+                " -> example.com:443 [reason:transparent_tcp_policy_denied]")
+        evidence = dict(pid=42, start=1234560, end=1234570, eligible=True)
+        self.assertTrue(c.matching_denial(line, evidence))
+        for source, other in (("1234.567", "1234.559"), ("1234.567", "1234.571"),
+                              ("sandbox", "gateway"), ("42", "43"), ("DENIED", "ALLOWED"),
+                              ("example.com", "other.example.com"), ("443", "80"), ("curl", "other"),
+                              ("policy_denied", "mapping_denied")):
+            self.assertFalse(c.matching_denial(line.replace(source, other), evidence))
+        for after, state in [(self.snapshot_json(), "PASS"), (self.snapshot_json(uid="new"), "BLOCKED")]:
+            payload = json.dumps({"denial": {"status": "BLOCKED", "detail": "curl exit 7",
+                                              "evidence": evidence}})
+            with patch.object(c.time, "sleep"), patch.object(c, "invoke", side_effect=[
+                    self.snapshot_json(), payload, "", line, after]) as run:
+                result = c.run_checks("one", ["denial"])
+                run.assert_any_call("codex", "denial-logs", "one", capture=True)
+                self.assertEqual(result["denial"]["status"], state)
+
+    def test_missing_logs_stay_blocked(self):
+        row = dict(status="BLOCKED", detail="HTTP 000", evidence={"eligible": True})
+        with patch.object(c.time, "sleep"), patch.object(c, "invoke", side_effect=OSError()):
+            c.correlate("one", ("id", None, None), row)
+        self.assertEqual(row["status"], "BLOCKED")
 
     def test_back_requires_zero(self):
         with patch("builtins.input", side_effect=["", "q", KeyboardInterrupt(), "0"]) as answer:

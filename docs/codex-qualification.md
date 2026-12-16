@@ -183,3 +183,21 @@ to its branch or PR are authorized by this issue.
 - Owner explicitly authorizes checking the latest compatible NemoClaw/OpenShell release pair and proceeding with an update, and implementing optional Codex integration in AI Workstation Linux. This supersedes the earlier no-upgrade/menu-deferred direction for the next development block, but does not authorize destructive migration or loss of existing Hermes data. Verify official supported upgrade path, backup and recovery first; if unsafe, use a separate environment. Exact target versions not established yet.
 - Implement thin operator integration: native Codex installer/update, device login, resolved executable network rules with distinct installer/runtime names, writable TMPDIR and SQLITE_TMPDIR, independent exec sessions, external OpenShell isolation with Codex on-request approvals, native session resume, status and OpenShell monitor. Preserve vendor ownership and existing Hermes behavior. Keep scope minimal.
 - Outstanding live gates on upgraded infrastructure: scoped GitHub push on dedicated test branch, controlled stop/start and session/workspace persistence, negative host/network access, Hermes regression, token renewal where feasible. ContextCanon I6.7 remains the first real workload after qualification; no automatic merge/release.
+
+### Development preflight evidence — OpenShell 0.1.10
+
+The owner accepted the preceding cockpit hierarchy and observed working
+offline tools, GitHub, PyPI, npm and host visibility checks. The prior
+negative result was curl 7 with HTTP and CONNECT 000. It remains
+inconclusive. Recheck the combined report and retry flow on the updated
+host with an empty sandbox, then with the optional npm profile where
+already configured. Confirm that no prompt is approved automatically.
+
+The pinned [sandbox detail and log formatter](https://github.com/ai-openshell/openshell/blob/v0.1.10/crates/openshell-cli/src/run.rs)
+provide effective policy, identity and timestamped sandbox log text.
+The [supervisor log transport](https://github.com/ai-openshell/openshell/blob/v0.1.10/crates/openshell-supervisor-process/src/log_push.rs)
+is best-effort. The [transparent TCP denial event](https://github.com/ai-openshell/openshell/blob/v0.1.10/crates/openshell-supervisor-network/src/proxy.rs)
+may lack a process identity. Only a positive match of the documented
+shorthand qualifies. Missing, truncated, differently formatted or
+ambiguous evidence must leave the result BLOCKED. CI uses deterministic
+events and does not establish live WSL correlation.

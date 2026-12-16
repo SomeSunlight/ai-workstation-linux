@@ -519,7 +519,7 @@ those and all sandbox, project, policy and release boundaries.
 - [x] Keep every action in its current menu until explicit 0 or invalidation.
   Refresh changed state and test success, failure and cancellation paths.
 - [x] Inspect pinned native evidence for policy and denial attribution.
-- [ ] Add project-independent complete and individual checks, tool inventory,
+- [x] Add project-independent complete and individual checks, tool inventory,
   concise results, details and selective retries with deterministic tests.
 - [ ] Document observations, push branch, update the draft and monitor CI.
 
@@ -542,3 +542,26 @@ in jobs 153576329044 and 153576271854. The failure preceded image tests.
 - [x] Refresh signed APT indexes without stale HTTP cache and retry
   acquisition once before installation. Preserve dependencies and fail
   closed if the archive remains incomplete.
+
+CI repair verified at 6ebbe1b. Push 49842043553 and PR 49842056369
+both passed all five jobs. Local acquisition simulations covered success,
+retry and persistent failure.
+
+### Combined development checks and live handoff
+
+- [x] Verify the empty-workspace path with real offline checks, HTTPS,
+  PyPI and host visibility, a simulated base policy and no gateway logs.
+  Six passed, npm was skipped and curl exit 7 remained BLOCKED. The
+  temporary workspace stayed empty. 58 Python tests and Linux and bundle
+  smoke passed locally. ShellCheck warning checks passed.
+- [x] Document the menu, CLI, retry scope, pinned log contract and acceptance
+  boundaries. The updated sandbox detail query supplies both identity and
+  effective policy. Correlation is limited to a positive, time-bounded
+  supervisor denial for the actual curl PID with stable sandbox identity.
+- [ ] Live WSL retest on the new host checkout with zero repositories,
+  effective npm and base profiles where available, and real gateway logs.
+  The owner accepted the prior hierarchy, not the new evidence path.
+
+Fast Track CLOSED for source work at the tested handoff. Record both
+exact-head CI results on draft #21 after pushing. Preserve the unresolved
+isolation, restart and independent Hermes runtime acceptance boundaries.

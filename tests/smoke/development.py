@@ -213,8 +213,32 @@ main("auth", "example/sample")
             with self.assertRaises(ValueError):
                 d.main("isolation")
 
+    def test_standalone_probe_and_inventory(self):
+        with patch.object(d, "checkout", side_effect=AssertionError), \
+             patch.object(d, "inventory", side_effect=AssertionError), \
+             patch.object(d, "token_for", side_effect=AssertionError):
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                d.main("probe", "git")
+            self.assertEqual(json.loads(out.getvalue())["git"]["status"], "PASS")
+            with patch.object(d, "run", return_value="version"), contextlib.redirect_stdout(out):
+                d.main("installed")
+            self.assertIn(d.PYTHON, out.getvalue())
+            self.assertFalse(self.path.exists())
+
+    def test_probe_captures_actual_pid_and_time(self):
+        with patch.object(d.sp, "Popen") as popen, \
+             patch.object(d.time, "time_ns", side_effect=[10000000, 12000000]):
+            proc = popen.return_value.__enter__.return_value
+            proc.pid, proc.returncode = 73, 7
+            proc.communicate.return_value = (b"000 000", None)
+            result = d.probe("denial")
+        self.assertEqual(result["status"], "BLOCKED")
+        self.assertEqual(result["evidence"], dict(pid=73, start=10, end=12, eligible=True))
+        self.assertEqual(popen.call_args.args[0][-1], "https://example.com/")
+
     def test_network_evidence(self):
-        for exit_code, reply, expected in [(56, b"000 403", "PASS"), (0, b"403 000", "BLOCKED"),
+        for exit_code, reply, expected in [(56, b"000 403", "BLOCKED"), (0, b"403 000", "BLOCKED"),
                                            (7, b"000 000", "BLOCKED"), (0, b"200 000", "FAIL")]:
             probe = subprocess.CompletedProcess([], exit_code, reply, b"private detail")
             out = io.StringIO()
