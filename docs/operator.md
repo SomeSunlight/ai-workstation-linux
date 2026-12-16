@@ -96,6 +96,30 @@ Check the same files, Git commit and Codex session after stop/start, WSL
 termination and Windows restart. Verify negative network/host access again.
 Do not use a production ContextCanon workload before acceptance.
 
+### Recovery shell and helper integrity
+
+Use `aiw codex shell NAME` for recovery in a Ready sandbox. This launches
+Bash directly without development helpers, uploads or shell startup files.
+It retains sandbox-local, repository-scoped Git caching. If project
+inventory is unavailable, retry or open this shell. Only a successful
+empty inventory enables the normal empty-workspace view.
+
+If an older launcher reports `command argument 7 exceeds 32768 byte limit`,
+update the complete Linux host checkout referenced by `~/.local/bin/aiw`.
+Check `aiw --version` and reopen the cockpit. Existing sandboxes need
+no rebuild, restart, logout or migration. Once normal access works,
+no further setup is required.
+
+Each development operation verifies the host module against the SHA-256
+pinned in `bin/aiw-codex`. OpenShell uploads that single regular file to
+a unique name under `/sandbox` using a separate transport with closed
+input. A fixed isolated Python loader checks the received bytes, removes
+the temporary file and runs exactly the checked bytes in memory. It
+never loads an existing helper as a fallback. A failed or interrupted
+transfer can leave an unused file. Native exec owns the original terminal
+and input. When editing the module, update the launcher digest from
+`sha256sum agents/codex/development.py` in the same commit. CI checks it.
+
 ## Development in a named Codex sandbox
 
 In all cockpit menus, use **0** to go back one level or exit at the top.

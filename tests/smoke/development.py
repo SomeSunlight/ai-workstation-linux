@@ -50,6 +50,23 @@ class Development(unittest.TestCase):
         d.git(self.source, "add", "file")
         d.git(self.source, "commit", "-m", value)
 
+    def test_inventory_io_failure_is_not_partial_success(self):
+        (self.path / ".git").mkdir(parents=True)
+        missing = d.ROOT / "other" / "project" / ".git"
+        missing.mkdir(parents=True)
+        original = Path.lstat
+
+        def denied(path):
+            if path == missing:
+                raise PermissionError
+            return original(path)
+
+        out = io.StringIO()
+        with patch.object(Path, "lstat", denied), contextlib.redirect_stdout(out):
+            with self.assertRaises(PermissionError):
+                d.inventory(as_json=True)
+        self.assertEqual(out.getvalue(), "")
+
     def test_clone_update(self):
         d.clone(REPO)
         with self.assertRaises(ValueError):

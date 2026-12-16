@@ -20,6 +20,7 @@ fi
 echo '[OK] Agent Configs release pin and missing-bundle guard.'
 
 python3 tests/smoke/development.py
+python3 tests/smoke/codex-transport.py
 
 # Exercise the real public-first decision with fake transports and no account.
 (

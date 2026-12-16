@@ -9,11 +9,12 @@ The owner squash-merged PR #21 as [`cc53d0e`](https://github.com/SomeSunlight/ai
 | --- | --- |
 | Owner on AIW-Linux | Device login and interactive inference in the earlier codex-test-a sandbox, repository session recall across stop/start and accepted cockpit navigation. Preserve existing sandboxes. |
 | Owner at 88b0fba | Complete development preflight passed with 8 passed, 0 blocked and 0 failed. The earlier curl exit 7 and HTTP 000 alone remain inconclusive. |
+| Owner at `12e00fe` ([#25](https://github.com/SomeSunlight/ai-workstation-linux/pull/25)) | After the host update, the owner returned to the existing Codex session through the normal AIW cockpit on AIW-Linux. |
 | Development branch | Separate execs retrieved a live credential. Ordinary pushes, repository reads, PR maintenance and Actions checks worked with the existing launcher. |
 | Automated verification | Push and PR CI passed at `eeb51c7`. All five jobs also passed on the identical tree at `cc53d0e`. Tests include real Git processes with synthetic credentials and simulated OpenShell transport, accelerated expiry, policy fixtures, image checks and terminal interaction. |
 
-The live observations cover specific sessions. Recheck the updated launcher
-and fresh image on the target. CI cannot establish host isolation, live
+The live observations cover specific sessions. Credential lifecycle and fresh
+image checks remain separate. CI cannot establish host isolation, live
 gateway enforcement, token lifetime over a working day or restart durability.
 
 ### Outstanding live acceptance
@@ -22,9 +23,9 @@ Track [Codex qualification](https://github.com/SomeSunlight/ai-workstation-linux
 and [Hermes deployment safety](https://github.com/SomeSunlight/ai-workstation-linux/issues/22)
 separately. Record versions and redacted results for each scenario.
 
-- [ ] Test the updated host launcher across menu exit and separate OpenShell
-  sessions, including renewal, explicit clearing, cache loss, repository
-  boundaries and the selected duration. See the procedure below.
+- [ ] Test GitHub credential renewal, explicit clearing, cache loss, repository
+  boundaries and the selected duration across menu exits and independent
+  OpenShell sessions. See the procedure below.
 - [ ] Check real transfer routing and overwrite consent (#15), progress and
   cancellation on the target terminal (#18) and independent Open WebUI.
 - [ ] As the normal operator in AIW-Linux, create one new named sandbox on

@@ -1,4 +1,4 @@
-"""Run only inside the selected sandbox, via python3 -I -c."""
+"""Run only inside the selected sandbox, from verified in-memory source."""
 import base64
 import contextlib
 import fcntl
@@ -119,12 +119,27 @@ def checkout(repo):
     return path
 
 
-def inventory():
+def inventory(as_json=False):
+    rows = []
+    # Path.is_dir can hide permission and I/O errors. Only an absent
+    # .git entry is an expected miss during an otherwise valid scan.
     for owner in sorted(ROOT.iterdir()):
-        if PART.fullmatch(owner.name) and owner.is_dir() and not owner.is_symlink():
-            for path in sorted(owner.iterdir()):
-                if PART.fullmatch(path.name) and not path.is_symlink() and (path / ".git").is_dir():
-                    print(path.relative_to(ROOT))
+        if not PART.fullmatch(owner.name) or not stat.S_ISDIR(owner.lstat().st_mode):
+            continue
+        for path in sorted(owner.iterdir()):
+            if not PART.fullmatch(path.name) or not stat.S_ISDIR(path.lstat().st_mode):
+                continue
+            try:
+                mode = (path / ".git").lstat().st_mode
+            except FileNotFoundError:
+                continue
+            if stat.S_ISDIR(mode):
+                rows.append(str(path.relative_to(ROOT)))
+    if as_json:
+        print(json.dumps(rows))
+    else:
+        for row in rows:
+            print(row)
 
 
 def cache_socket():
@@ -731,8 +746,8 @@ def main(action, repo="", *args):
         return tools(repo or "all")
     if action == "public-clone":
         return clone(repo, public=True)
-    if action == "repos":
-        return inventory()
+    if action in ("repos", "repos-json"):
+        return inventory(as_json=action == "repos-json")
     if action == "network":
         return network(repo or "github")
     if action == "isolation":
