@@ -1,6 +1,6 @@
 # AI Workstation Linux — development and acceptance plan
 
-## #24 — Recover Codex access on existing sandboxes
+## #24 — Restored Codex access on existing sandboxes
 
 Base d38a3b0 is the owner merge of #23 and matches the reviewed tree.
 OpenShell rejected the 34,180-byte development module as a single
@@ -16,10 +16,14 @@ argument. Preserve existing workspaces, sessions, credentials and policy.
   and [PR](https://github.com/SomeSunlight/ai-workstation-linux/actions/runs/49920320220).
   CI ran 78 Python tests including real PTY recovery and interactive input.
   Image smoke used the actual pinned helper in an offline container.
-- [ ] Live host acceptance on the existing sandbox after the host checkout
-  update. Verify shell, existing repositories, Codex resume and clone to
-  a new destination. CI substitutes the native upload and exec transport.
-  No image rebuild, replacement or credential reset is required.
+- [x] Record live recovery at `12e00fe`. After updating the Linux host
+  checkout, the owner re-entered the existing Codex session through the
+  normal AIW cockpit. This confirms the original access path on AIW-Linux.
+  Separate clone and credential lifecycle scenarios remain under #20.
+
+[PR #25](https://github.com/SomeSunlight/ai-workstation-linux/pull/25)
+is the authoritative record of the final checks, merge status and resulting
+commit on `main`. The tested host revision above identifies the live test.
 
 The recovery shell has no development module dependency. The native
 single-file upload uses a new path per operation. A pinned host digest
@@ -44,7 +48,7 @@ worked across independent sessions. The live checks below remain open.
 ### Outstanding qualification
 
 - [#20](https://github.com/SomeSunlight/ai-workstation-linux/issues/20#issuecomment-7786933095)
-  tracks updated launcher, fresh install, policy and isolation, persistence
+  tracks credential lifecycle, fresh install, policy and isolation, persistence
   and restart scenarios. See the [live checklist](docs/codex-qualification.md).
 - [#22](https://github.com/SomeSunlight/ai-workstation-linux/issues/22)
   tracks safe shared gateway operation, native lifecycle, rename,

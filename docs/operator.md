@@ -104,12 +104,11 @@ It retains sandbox-local, repository-scoped Git caching. If project
 inventory is unavailable, retry or open this shell. Only a successful
 empty inventory enables the normal empty-workspace view.
 
-For #24, update the Linux **host** checkout referenced by
-`~/.local/bin/aiw` to the complete reviewed revision. Check local changes
-first. Run `./bin/aiw-nemo --version` there and reopen the cockpit.
-No installer, sandbox rebuild, logout, restart or repository migration
-is needed. Test `aiw codex shell NAME`, exit, then run
-`aiw codex repos NAME` and select an existing project in the cockpit.
+If an older launcher reports `command argument 7 exceeds 32768 byte limit`,
+update the complete Linux host checkout referenced by `~/.local/bin/aiw`.
+Check `aiw --version` and reopen the cockpit. Existing sandboxes need
+no rebuild, restart, logout or migration. Once normal access works,
+no further setup is required.
 
 Each development operation verifies the host module against the SHA-256
 pinned in `bin/aiw-codex`. OpenShell uploads that single regular file to
