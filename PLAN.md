@@ -1,8 +1,58 @@
 # AI Workstation Linux — development and acceptance plan
 
+## Implementation baseline — #20 / PR #21
+
+The owner accepts the implementation scope for manual squash-merge.
+Fast Track CLOSED. Live qualification remains separate.
+
+The implementation replaces the legacy v0 installer and recovery paths
+with fresh Agent Configs setup, standalone Codex, deployment authoring
+and guarded first apply for Hermes. Open WebUI remains independent.
+The cockpit separates sandbox, development tools and project operations.
+The owner accepted navigation and reported all eight preflight checks
+passing on AIW-Linux at 88b0fba. Real GitHub pushes and REST maintenance
+worked across independent sessions. Both workflows passed at 224f02f.
+
+### Outstanding qualification
+
+- [#20](https://github.com/SomeSunlight/ai-workstation-linux/issues/20#issuecomment-7786933095)
+  tracks updated launcher, fresh install, policy and isolation, persistence
+  and restart scenarios. See the [live checklist](docs/codex-qualification.md).
+- [#22](https://github.com/SomeSunlight/ai-workstation-linux/issues/22)
+  tracks safe shared gateway operation, native lifecycle, rename,
+  Dispatcher, channels, session continuity and service coexistence.
+  Existing native state remains protected from reconciliation.
+- [#15](https://github.com/SomeSunlight/ai-workstation-linux/issues/15)
+  and [#18](https://github.com/SomeSunlight/ai-workstation-linux/issues/18)
+  retain transfer usability and real-terminal progress checks.
+  Full runtime acceptance and Windows pin changes are outside this baseline.
+
+### Publication checkpoints
+
+- [x] Reconcile implementation, evidence and remaining tests with GitHub issues.
+- [x] Inspect the branch diff and generated file scope. No context inputs
+  or generated snapshots changed. Record exact final-head verification,
+  including the pinned ContextCanon check, on
+  [PR #21](https://github.com/SomeSunlight/ai-workstation-linux/pull/21)
+  before marking it ready. A new commit requires fresh verification.
+- [ ] After owner confirmation, verify the actual squash commit and complete
+  CCW-008 before new development. Use a separate review branch for changes.
+
+---
+
+## Historical work log
+
+The dated sections below preserve decisions and evidence at each revision.
+Earlier checklists, branch instructions and Fast Track labels are historical.
+The baseline above controls current scope and outstanding work.
+
+<details>
+<summary>Previous milestones and development evidence</summary>
+
+
 ## 2026-12-14 — Codex integration and upstream transition (#20 / PR #21)
 
-Fast Track status — ACTIVE
+Fast Track was active at this checkpoint
 Scope: greenfield Agent Configs v0.1.0 installation, optional Codex and Hermes deployment, operator integration, private installation logs and live acceptance. Preserve independent Open WebUI.
 Deferred ceremony: final CI and review polish until coherent candidate.
 Exit: owner acceptance candidate; no automatic merge.
@@ -311,7 +361,7 @@ Sources: [native deployment state and UUID](https://github.com/NVIDIA/NemoClaw/b
 
 ### Checkpoint D — local native deployment authoring and cockpit separation
 
-Fast Track status — ACTIVE
+Fast Track was active at this checkpoint
 Scope: owner-approved complete sandbox-first cockpit (#20); no intermediate owner review.
 Exit: coherent qualified candidate with exact-head CI and Windows pin handoff.
 
@@ -339,12 +389,12 @@ Implementation checkpoint `037422a4d13fad91c0e73683fe7f7cabbca80c27`: local draf
 
 Evidence: [native CLI contract](https://github.com/NVIDIA/NemoClaw/blob/7b93b56dfe019213106c6a9d231055b8dec0a718/docs/reference/cli.md), [SDK plan replacement checks](https://github.com/NVIDIA/NemoClaw/blob/7b93b56dfe019213106c6a9d231055b8dec0a718/crates/nemoclaw-sdk/src/deployment/plan.rs), [Hermes retention and conversation behavior](https://github.com/NVIDIA/NemoClaw/blob/7b93b56dfe019213106c6a9d231055b8dec0a718/docs/build-deploy/state.md), [Fabric adapter](https://github.com/NVIDIA/NeMo-Fabric/blob/1b200fa125a43168538a234be079c8510d75ccfb/adapters/python/hermes/src/nemo_fabric_adapters/hermes/adapter.py).
 
-Fast Track remains incomplete at a material safety/functional boundary. No new release, merge, migration, database patch, destructive recovery or Windows PR #92 pin change. The owner-approved deployment architecture is retained, not reopened merely because these capabilities need a safe upstream operation. Next work: qualify native external gateway and safe add/rename/lifecycle, or identify an upstream-supported alternative that satisfies the same guarantees; explicitly review any material change to accepted requirements. Do not ask the owner to accept this partial checkpoint as the finished product.
+The earlier Fast Track stopped at a material safety/functional boundary. No new release, merge, migration, database patch, destructive recovery or Windows PR #92 pin change. The owner-approved deployment architecture is retained, not reopened merely because these capabilities need a safe upstream operation. Next work: qualify native external gateway and safe add/rename/lifecycle, or identify an upstream-supported alternative that satisfies the same guarantees; explicitly review any material change to accepted requirements. Do not ask the owner to accept this partial checkpoint as the finished product.
 
 
 ### Checkpoint F — final safety and cancellation corrections (#20)
 
-Fast Track remains ACTIVE for the previously approved scope. Prior exact head `8568cb98507001a8e1f990cfa652f5a8298fa48b`: [all five jobs green](https://github.com/SomeSunlight/ai-workstation-linux/actions/runs/49589033295).
+Fast Track was active for the previously approved scope. Prior exact head `8568cb98507001a8e1f990cfa652f5a8298fa48b`: [all five jobs green](https://github.com/SomeSunlight/ai-workstation-linux/actions/runs/49589033295).
 
 - [x] Isolate fresh native planning from the authoritative deployment state. The pinned SDK saves intent on the first plan even without runtime changes. A cancelled/failed preview must not block a future first apply or permit recovery of an actual interrupted apply. Keep preview artifacts private, uniquely owned and disposable; never reuse or clean authoritative state.
 - [x] Verify actual operator cancellation with a PTY and mocked vendor commands, including repeated preview, decline, failure, approved first apply and existing-state refusal. Restore explicit non-mutating deployment inspection and prevent progress/terminal regressions. [All five CI jobs green](https://github.com/SomeSunlight/ai-workstation-linux/actions/runs/49674241450) at `78abdcaeb66959c7b5e087c4fc9d5c7814739718`; follow-up adds a real process-group interrupt at the confirmation, an interrupted/native apply failure case, and a non-truncating authoring lock. Full native WSL TTY remains open.
@@ -372,9 +422,9 @@ Owner logs: certificates created 09:11:42.366 UTC, gateway listener bound 09:11:
 - [x] Focused local mocked registration/readiness test: delayed readiness, already reachable retry, permanent failure and exited service. Bash syntax check passed.
 - [ ] Exact-head CI and owner retest on WSL. No Windows pin change.
 
-## 2026-12-16 — Final external development readiness (#20 / draft #21)
+## 2026-12-16 — Final external development readiness (#20 / PR #21)
 
-Fast Track status — ACTIVE. Owner approved the complete development batch.
+Fast Track was active at this checkpoint. Owner approved the complete development batch.
 Exit at CI-qualified handoff for live WSL acceptance or a material blocker.
 Keep the separate Hermes runtime gates above open. No Windows pin, merge or release.
 
@@ -401,7 +451,7 @@ CI [49774670776](https://github.com/SomeSunlight/ai-workstation-linux/actions/ru
 passed all five jobs at 9312e01, including the simulated incompatible gh,
 real unauthenticated GitHub public bundle verification, real temporary Git
 worktrees, cache scoping and policy delta. Final image wrapper smoke and
-exact-head CI evidence belong in draft PR #21. See the
+exact-head CI evidence belong in PR #21. See the
 [live checklist](docs/codex-qualification.md#live-acceptance-checklist).
 Owner-reported Astra inference predates dev1. The WSL, scoped push,
 persistence, network enforcement and independent Hermes runtime gates
@@ -415,9 +465,9 @@ remain open. No actual project credential, sandbox or Windows pin changed.
   Reject alias warnings on direct execution and with a fresh empty home mount
   through the real session wrapper. Record final CI on #21.
 
-### 2026-12-16 — Priority 1 correction block (#20 / draft #21)
+### 2026-12-16 — Priority 1 correction block (#20 / PR #21)
 
-Fast Track ACTIVE through the first tested local commit. Stop for separate
+Fast Track was active through the first tested local commit. Stop for separate
 push authorization. Owner handoffs [architecture](https://github.com/SomeSunlight/ai-workstation-linux/pull/21#issuecomment-7772146916)
 and [navigation](https://github.com/SomeSunlight/ai-workstation-linux/pull/21#issuecomment-7772302962)
 supersede project test discovery. Owner confirmed session recall after sandbox restart.
@@ -437,15 +487,15 @@ cache also survived two local command calls, so these results do not
 identify why the owner's OpenShell cache disappeared. Five Hermes preview
 cases could not allocate a PTY in this sandbox. One passed.
 
-Fast Track PAUSED at the local commit boundary. No authenticated write
+Fast Track was paused at the local commit boundary. No authenticated write
 or live OpenShell transport tested. Next verify the dedicated cache exec
 on the target, check repository access and show the local SHA, summary
 and refs/heads/issue/20-codex-qualification before a separately authorized
 fast-forward push. No disposable branch probe for this milestone.
 
-### 2026-12-16 — Authenticated continuation (#20 / draft #21)
+### 2026-12-16 — Authenticated continuation (#20 / PR #21)
 
-Fast Track ACTIVE through correction batch CI and live handoff or material
+Fast Track was active through correction batch CI and live handoff or material
 runtime blocker. Ordinary fast-forward pushes to the existing development
 branch and draft updates authorized. Owner alone merges and releases.
 No policy, Windows, main or permission changes.
@@ -504,15 +554,15 @@ subprocesses and supplies it only to the pinned gh API read. Local
 transport mocks, bundle smoke, 17 development tests and ShellCheck passed.
 
 Fast Track CLOSED for the approved source corrections at live handoff.
-Record the exact resulting CI runs on draft #21. Keep it open. Target
+Record the exact resulting CI runs on PR #21. Keep it open. Target
 operator retest requires the new host checkout. Do not recreate the
 owner's sandbox. Check integrated login across exec calls, full policy,
 gateway attribution, isolation, WSL reboot and opted-in npm on the
 appropriate target. Retain independent native Hermes safety gates.
 
-### #20 / draft #21 — Owner UX refinement after e339f67
+### #20 / PR #21 — Owner UX refinement after e339f67
 
-Fast Track ACTIVE through tested pushes and draft CI handoff. Owner accepted
+Fast Track was active through tested pushes and draft CI handoff. Owner accepted
 the navigation hierarchy and project menu on the updated host. Preserve
 those and all sandbox, project, policy and release boundaries.
 
@@ -563,7 +613,7 @@ retry and persistent failure.
   The owner accepted the prior hierarchy, not the new evidence path.
 
 Fast Track CLOSED for source work at the tested handoff. Record both
-exact-head CI results on draft #21 after pushing. Preserve the unresolved
+exact-head CI results on PR #21 after pushing. Preserve the unresolved
 isolation, restart and independent Hermes runtime acceptance boundaries.
 
 ### Ubuntu mirror follow-up and UX verification
@@ -580,16 +630,16 @@ address an inconsistent pool.
 Verified the acquisition-time URI transformation and restoration on
 security, archive and ports source fixtures. The older OpenShell/Agent
 Configs design checklist remains separate and open. Final exact-head
-evidence belongs on draft #21. No additional WSL acceptance inferred.
+evidence belongs on PR #21. No additional WSL acceptance inferred.
 
-### #20 / draft #21 — GitHub authentication and daily use
+### #20 / PR #21 — GitHub authentication and daily use
 
 Owner live evidence on AIW-Linux after 88b0fba — complete development
 preflight passed with **8 passed, 0 blocked, 0 failed**. This establishes
 the combined preflight on that target. Other restart and Hermes gates
 remain independent.
 
-Fast Track ACTIVE through verified branch pushes and CI handoff. Preserve
+Fast Track was active through verified branch pushes and CI handoff. Preserve
 the accepted hierarchy, repository isolation and existing permissions.
 
 - [x] Record the live result on the draft.
@@ -628,7 +678,7 @@ Fast Track CLOSED for GitHub authentication source work. At eab011c
 all five jobs passed on both push 49902535874 and PR 49902552097.
 Source and operator CI ran 71 Python tests including the PTY suite.
 Local Linux and bundle smoke, agent configuration and Open WebUI tests,
-ShellCheck and whitespace checks also passed. Draft #21 carries the live
+ShellCheck and whitespace checks also passed. PR #21 carries the live
 preflight acceptance and the separate authentication evidence.
 
 The existing live entry supported independent retrieval and ordinary
@@ -637,3 +687,5 @@ transport and uses synthetic credentials. Live menu exit and re-entry
 with the updated WSL host remain to be checked as described in
 [Codex qualification](docs/codex-qualification.md). No elapsed eight-
 or 24-hour session was claimed. Owner retains merge and release control.
+
+</details>

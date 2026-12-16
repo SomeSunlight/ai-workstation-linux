@@ -1,25 +1,32 @@
 # Codex qualification — Issue #20
 
-## Development handoff — 2026-12-16
+## Implementation baseline and observed results
 
-Use the [current operator procedure](operator.md#development-in-a-named-codex-sandbox).
-The owner confirmed device sign-in and interactive GPT 6.3 Astra inference
-in codex-test-a. This predates the dev1 image. Do not replace that sandbox.
-CI 49774670776 exercised both native policies, the offline image and actual
-release verification under a simulated gh 2.46.0 without a host token.
-The Git regression uses disposable local repositories and a fake token.
-These tests do not exercise real OpenShell enforcement or account permissions.
+The owner accepted the implementation scope of PR #21. Use the
+[current operator procedure](operator.md#development-in-a-named-codex-sandbox).
 
-The owner later confirmed repository session recall across sandbox stop/start.
-On the issue #20 branch an independent exec retrieved the sandbox credential,
-verified repository reads and pushed 885607e by ordinary fast-forward. The
-host still used the previous operator. Recheck the complete new launcher on
-the target. A fresh dev2 image is required to test root-owned toolchains and
-jq. Preserve existing sandboxes. The local denial probe returned curl exit 7
-and HTTP 000. Gateway attribution remains open.
+| Evidence | Scope |
+| --- | --- |
+| Owner on AIW-Linux | Device login and interactive inference in the earlier codex-test-a sandbox, repository session recall across stop/start and accepted cockpit navigation. Preserve existing sandboxes. |
+| Owner at 88b0fba | Complete development preflight passed with 8 passed, 0 blocked and 0 failed. The earlier curl exit 7 and HTTP 000 alone remain inconclusive. |
+| Development branch | Separate execs retrieved a live credential. Ordinary pushes, repository reads, PR maintenance and Actions checks worked with the existing launcher. |
+| Automated verification at 224f02f | Both CI workflows passed all five jobs. Tests include real Git processes with synthetic credentials and simulated OpenShell transport, accelerated expiry, policy fixtures, image checks and terminal interaction. |
 
-### Live acceptance checklist
+The live observations cover specific sessions. Recheck the updated launcher
+and fresh image on the target. CI cannot establish host isolation, live
+gateway enforcement, token lifetime over a working day or restart durability.
 
+### Outstanding live acceptance
+
+Track [Codex qualification](https://github.com/SomeSunlight/ai-workstation-linux/issues/20#issuecomment-7786933095)
+and [Hermes deployment safety](https://github.com/SomeSunlight/ai-workstation-linux/issues/22)
+separately. Record versions and redacted results for each scenario.
+
+- [ ] Test the updated host launcher across menu exit and separate OpenShell
+  sessions, including renewal, explicit clearing, cache loss, repository
+  boundaries and the selected duration. See the procedure below.
+- [ ] Check real transfer routing and overwrite consent (#15), progress and
+  cancellation on the target terminal (#18) and independent Open WebUI.
 - [ ] As the normal operator in AIW-Linux, create one new named sandbox on
   demand. Confirm the gateway readiness retry, private home without first-use
   warnings and the correct policy. Inspect dashboard, live logs and denial
@@ -42,13 +49,38 @@ and HTTP 000. Gateway attribution remains open.
   and verify Codex continues to work. Preserve independent Hermes, Dispatcher
   and Open WebUI gates in PLAN. No live Hermes parity claim.
 
-**Earlier greenfield candidate (2026-12-14):** the earlier v0 experiment below is historical, not an active procedure. See [operator guide](operator.md) and the final Greenfield Fast Track block in PLAN.md. Native Agent Configs v0.1.0 does not expose subscription login; the matching native OpenShell 0.1.10 gateway runs standalone Codex 0.177.4 in an explicitly isolated persistent sandbox. Source implementation is not live WSL qualification. The owner removed all earlier experimental distributions and sandboxes; no migration or recovery is in scope.
+## Current preflight evidence and launcher test — OpenShell 0.1.10
+
+The owner accepted the cockpit hierarchy and reported **8 passed, 0
+blocked, 0 failed** for the complete development preflight on AIW-Linux
+at 88b0fba. The earlier curl 7 with HTTP and CONNECT 000 remains
+inconclusive on its own. The successful run does not establish results
+for other sandbox profiles or lifecycle changes.
+
+To qualify the updated authentication launcher on the host, sign in
+through the hidden prompt, exit the cockpit, reopen it and check the
+sandbox and project indicators. Verify access in a new session. Check
+that an unrelated repository has no cached sign-in. Use a disposable
+sandbox to test explicit clearing and renewal without interrupting work.
+Keep tokens out of all evidence.
+
+The pinned [sandbox detail and log formatter](https://github.com/ai-openshell/openshell/blob/v0.1.10/crates/openshell-cli/src/run.rs)
+provide effective policy, identity and timestamped sandbox log text.
+The [supervisor log transport](https://github.com/ai-openshell/openshell/blob/v0.1.10/crates/openshell-supervisor-process/src/log_push.rs)
+is best-effort. The [transparent TCP denial event](https://github.com/ai-openshell/openshell/blob/v0.1.10/crates/openshell-supervisor-network/src/proxy.rs)
+may lack a process identity. Only a positive match of the documented
+shorthand qualifies. Missing, truncated, differently formatted or
+ambiguous evidence must leave the result BLOCKED. CI uses deterministic
+events and does not establish live WSL correlation.
 
 ## Historical experiment (superseded)
 
-Status: preflight only; no live sandbox or authentication has been qualified.
-The previously qualified repository baseline is NemoClaw v0.0.145 / OpenShell
-0.0.116, not a claim about the currently installed host.
+The following record covers the former NemoClaw v0.0.145 and OpenShell
+0.0.116 experiment. Its instructions, permissions and pending items have
+expired. Use the current checklist above for live qualification.
+
+<details>
+<summary>Archived procedures and owner observations</summary>
 
 ## 1. Read-only host preflight
 
@@ -184,26 +216,4 @@ to its branch or PR are authorized by this issue.
 - Implement thin operator integration: native Codex installer/update, device login, resolved executable network rules with distinct installer/runtime names, writable TMPDIR and SQLITE_TMPDIR, independent exec sessions, external OpenShell isolation with Codex on-request approvals, native session resume, status and OpenShell monitor. Preserve vendor ownership and existing Hermes behavior. Keep scope minimal.
 - Outstanding live gates on upgraded infrastructure: scoped GitHub push on dedicated test branch, controlled stop/start and session/workspace persistence, negative host/network access, Hermes regression, token renewal where feasible. ContextCanon I6.7 remains the first real workload after qualification; no automatic merge/release.
 
-### Development preflight evidence — OpenShell 0.1.10
-
-The owner accepted the cockpit hierarchy and reported **8 passed, 0
-blocked, 0 failed** for the complete development preflight on AIW-Linux
-at 88b0fba. The earlier curl 7 with HTTP and CONNECT 000 remains
-inconclusive on its own. The successful run does not establish results
-for other sandbox profiles or lifecycle changes.
-
-To qualify the updated authentication launcher on the host, sign in
-through the hidden prompt, exit the cockpit, reopen it and check the
-sandbox and project indicators. Verify access in a new session. Check
-that an unrelated repository has no cached sign-in. Use a disposable
-sandbox to test explicit clearing and renewal without interrupting work.
-Keep tokens out of all evidence.
-
-The pinned [sandbox detail and log formatter](https://github.com/ai-openshell/openshell/blob/v0.1.10/crates/openshell-cli/src/run.rs)
-provide effective policy, identity and timestamped sandbox log text.
-The [supervisor log transport](https://github.com/ai-openshell/openshell/blob/v0.1.10/crates/openshell-supervisor-process/src/log_push.rs)
-is best-effort. The [transparent TCP denial event](https://github.com/ai-openshell/openshell/blob/v0.1.10/crates/openshell-supervisor-network/src/proxy.rs)
-may lack a process identity. Only a positive match of the documented
-shorthand qualifies. Missing, truncated, differently formatted or
-ambiguous evidence must leave the result BLOCKED. CI uses deterministic
-events and does not establish live WSL correlation.
+</details>

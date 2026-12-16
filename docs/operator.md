@@ -1,4 +1,4 @@
-# Greenfield operator guide — Issue #20
+# AI Workstation Linux operator guide
 
 Use Ubuntu 26.04 on native Linux or the single dedicated WSL distribution
 `AIW-Linux`. Never run the installer in Ubuntu-24.04 or a productive Windows
@@ -283,8 +283,8 @@ the upstream plan and requires confirmation. Enter the selected provider's crede
 only at the vendor's hidden prompt. The native CLI owns credentials and
 runtime state. The terminal interface is experimental upstream; each attach
 starts a new conversation, not a guaranteed resume of a previous one.
-For this incomplete checkpoint, apply is allowed only before any native state
-directory exists. The first apply already includes a preview. `aiw hermes plan` and the pre-apply preview use a unique private scratch directory, never the authoritative `.nemoclaw` directory. Successful previews clean their own disposable scratch; failed or interrupted previews retain it for diagnosis and do not prevent retry. Only explicit initial apply receives the authoritative state directory. A previously attempted native apply remains inspection-only. Existing or interrupted state is
+Initial apply is allowed only before any native state
+directory exists. The first apply already includes a preview. `aiw hermes plan` and the pre-apply preview use a unique private scratch directory, never the authoritative `.nemoclaw` directory. Successful previews clean their own disposable scratch; failed or interrupted previews retain it for diagnosis and do not prevent retry. Only explicit initial apply receives the authoritative state directory. Existing or interrupted state is
 inspection-only pending lifecycle qualification. Replacement can delete
 unmounted state. Owner must qualify Hermes availability and retained history.
 
@@ -304,7 +304,7 @@ Installation of the gateway package, gateway mTLS, actual sandbox policy
 enforcement, interactive login, inference and reboot persistence must pass
 on the target WSL host. No automatic merge or live production changes.
 
-## Sandbox-first cockpit (implementation checkpoint)
+## Sandbox-first cockpit
 
 The top-level menu separates OpenShell + Codex, Open WebUI and
 NemoClaw + OpenShell. Choose a sandbox by number; the name comes
@@ -326,9 +326,8 @@ No automatic sync or execution.
 Hermes parity is not yet qualified. The current Fabric terminal starts a
 new session. Retained native home/session data does not imply reattachment.
 The operator must not infer Fabric readiness solely from OpenShell Ready,
-or invoke an implicit apply to restart an agent. Named Hermes creation,
-native resume and Dispatcher qualification remain open; this checkpoint is
-not a complete acceptance candidate.
+or invoke an implicit apply to restart an agent. Additional live sandboxes, native resume and Dispatcher qualification
+remain open in [#22](https://github.com/SomeSunlight/ai-workstation-linux/issues/22).
 
 ### Remaining Hermes architecture gate
 
@@ -349,11 +348,11 @@ but changes the gateway/port topology unless an external shared gateway
 can be qualified. The choice needs explicit architectural review before
 multi-Hermes creation or restart is presented as non-destructive.
 
-### Native deployment authoring checkpoint (not a complete runtime candidate)
+### Native deployment authoring
 
 The owner chose native multi-deployment support, not a mandatory deployment per sandbox. Entering NemoClaw + OpenShell with no deployments initializes the first local deployment configuration (proposed name `default`); it must not implicitly start a gateway, create a sandbox or apply a deployment. Subsequent deployments are explicitly named. Display only `Current Deployment: <name>` and the numbered sandboxes of that deployment. `Switch / manage deployment` opens numbered deployment selection, creation, switching and renaming, following the same interaction pattern as sandbox selection. Remember the current selection across cockpit invocations as a preference, not a registry. Never display every deployment and sandbox simultaneously. A deployment can contain multiple named sandboxes and shared or individual policies. Native UUID and state remain stable when changing the visible name; safe native rename must be qualified. Scope every operation to the selected deployment and sandbox. No separate authoritative registry, automatic reconciliation or destructive recovery. The main menu separates `OpenShell + Codex`, `Open WebUI`, and `NemoClaw + OpenShell`, with independent host/diagnostic access. Only the NemoClaw area has a deployment selector. Both agent areas use consistent numbered sandbox interaction, but retain their separate native backends. Open WebUI and host actions remain independent.
 
-Use **harness** for the agent framework/runtime (Hermes, Codex, future Goose); an agent is a configured instance of a harness, a sandbox is its isolation boundary, and a session is a conversation or work sequence. Direct OpenShell Codex subscription mode stays independent; native Agent Configs membership is not required. The pinned schema requires at least one sandbox and selected inference provider. A local default draft therefore has only native metadata and an empty sandbox map, and is never submitted to NemoClaw. The first configured sandbox completes the desired document. The authoring checkpoint stores each document and native state in a private UUID directory, with one current-selection preference. Multiple sandbox definitions can be authored before the first apply. Rename is allowed only before native state exists. All selected Hermes commands pin the deployment UUID and verify sandbox membership; bundled `nemoclaw osh` selects the saved native workspace. The current checkpoint allows only one deployment to acquire native state: the shared external gateway, safe applied-state rename, additional live sandboxes, native lifecycle and session continuity remain to be qualified. No second gateway is implicitly created. See PLAN.md for acceptance criteria.
+Use **harness** for the agent framework/runtime (Hermes, Codex, future Goose); an agent is a configured instance of a harness, a sandbox is its isolation boundary, and a session is a conversation or work sequence. Direct OpenShell Codex subscription mode stays independent; native Agent Configs membership is not required. The pinned schema requires at least one sandbox and selected inference provider. A local default draft therefore has only native metadata and an empty sandbox map, and is never submitted to NemoClaw. The first configured sandbox completes the desired document. AIW stores each document and native state in a private UUID directory, with one current-selection preference. Multiple sandbox definitions can be authored before the first apply. Rename is allowed only before native state exists. All selected Hermes commands pin the deployment UUID and verify sandbox membership; bundled `nemoclaw osh` selects the saved native workspace. AIW allows only one deployment to acquire native state: the shared external gateway, safe applied-state rename, additional live sandboxes, native lifecycle and session continuity remain to be qualified. No second gateway is implicitly created. See the [current plan](../PLAN.md) for acceptance criteria.
 
 The System administration area provides independent read-only status, installed version and host verification. The configured provider/model label describes desired state, not live inference. Native phase probes preserve machine-readable stdout, display delayed progress on stderr and reject duplicate target or cyclic continuation pages. Local authoring refuses a competing operation rather than waiting behind an interactive apply.
 
