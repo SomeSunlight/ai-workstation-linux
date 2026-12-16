@@ -104,7 +104,9 @@ def inventory(agent):
 def ask(prompt):
     try:
         return input(prompt).strip()
-    except (EOFError, KeyboardInterrupt):
+    except EOFError:
+        raise SystemExit(0) from None
+    except KeyboardInterrupt:
         print("\nCancelled.")
         return ""
 
@@ -114,15 +116,24 @@ def choose(title, entries):
     for i, (label, _) in enumerate(entries, 1):
         print(f" {i}) {label}")
     print(" 0) Exit" if title == "AI Workstation" else " 0) Back")
-    answer = ask("Selection: ")
-    if answer in ("", "0", "q", "Q"):
-        return None
-    if answer.isascii() and answer.isdecimal() and len(answer) < 7:
-        index = int(answer) - 1
-        if 0 <= index < len(entries):
-            return entries[index][1]
-    print("Choose a displayed number. No action taken.")
-    return ""
+    while True:
+        answer = ask("Selection: ")
+        if answer == "0":
+            return None
+        if answer.isascii() and answer.isdecimal() and len(answer) < 7:
+            index = int(answer) - 1
+            if 0 <= index < len(entries):
+                return entries[index][1]
+        print("Choose a displayed number. No action taken.")
+
+
+def signed_in_now(name):
+    try:
+        with progress("Checking ChatGPT login"):
+            invoke("codex", "signed-in", name, capture=True)
+        return True
+    except (OSError, subprocess.SubprocessError, KeyboardInterrupt):
+        return False
 
 
 def transfer(agent, name, direction):
@@ -192,16 +203,24 @@ def codex_group(name, group, signed_in):
         "admin": [("Login status", "login-status") if signed_in else LOGIN,
                   ("Clear sandbox GitHub cache", "logout"), ("Stop selected sandbox", "stop")],
     }
-    action = choose(f"{name} / {group}", groups[group])
-    if group == "development" and action:
-        if action.startswith("network-"):
-            invoke("codex", "network", name, action.removeprefix("network-"))
+    while True:
+        action = choose(f"{name} / {group}", groups[group])
+        if action is None:
+            return signed_in
+        if group == "development":
+            if action.startswith("network-"):
+                invoke("codex", "network", name, action.removeprefix("network-"))
+            else:
+                invoke("codex", "tools", name, action)
+        elif action in ("upload", "download"):
+            transfer("codex", name, action)
         else:
-            invoke("codex", "tools", name, action)
-    elif action in ("upload", "download"):
-        transfer("codex", name, action)
-    elif action:
-        invoke("codex", action, name)
+            rc = invoke("codex", action, name)
+            if action == "stop" and rc == 0:
+                return None
+            if action in ("login", "login-status"):
+                signed_in = signed_in_now(name)
+                groups["admin"][0] = ("Login status", "login-status") if signed_in else LOGIN
 
 
 def repositories(name):
@@ -218,58 +237,73 @@ def repositories(name):
 
 
 def project_menu(name, repo, signed_in):
-    while True:
-        try:
-            with progress("Reading project branch"):
-                branch = invoke("codex", "branch", name, repo, capture=True).strip()
-        except (OSError, subprocess.SubprocessError):
-            print("Cannot verify checkout. Inspect it in the sandbox shell.")
-            return
-        title = f"{name} / {repo} [{ascii(branch)[1:-1]}]"
-        entries = CONVERSATIONS if signed_in else [LOGIN]
-        action = choose(title, entries + [("Open project shell", "project-shell"),
-                                         ("Git operations", "git"), ("Repository settings", "settings")])
-        if action is None:
-            return
-        if action == "git":
-            action = choose(title + " / Git", [
-                ("Status", "repo-status"), ("Select branch", "switch"),
+    groups = {
+        "git": [("Status", "repo-status"), ("Select branch", "switch"),
                 ("Update clean branch (fast-forward only)", "update"),
-                ("GitHub Actions for HEAD", "actions"),
-                ("Authorize remote test branch", "test-push")])
-        elif action == "settings":
-            action = choose(title + " / Settings", [
-                AUTH, ("Verify GitHub access", "access"), ("Set Git author (repository only)", "author")])
-        if action == "login":
+                ("GitHub Actions for HEAD", "actions"), ("Authorize remote test branch", "test-push")],
+        "settings": [AUTH, ("Verify GitHub access", "access"), ("Set Git author (repository only)", "author")],
+    }
+    group = None
+    branch = None
+    while True:
+        if branch is None:
+            try:
+                with progress("Reading project branch"):
+                    branch = invoke("codex", "branch", name, repo, capture=True).strip()
+            except (OSError, subprocess.SubprocessError):
+                print("Cannot verify checkout. Inspect it in the sandbox shell.")
+                return signed_in
+        title = f"{name} / {repo} [{ascii(branch)[1:-1]}]"
+        if group:
+            action = choose(title + (" / Git" if group == "git" else " / Settings"), groups[group])
+        else:
+            entries = CONVERSATIONS if signed_in else [LOGIN]
+            action = choose(title, entries + [("Open project shell", "project-shell"),
+                                             ("Git operations", "git"), ("Repository settings", "settings")])
+        if action is None:
+            if not group:
+                return signed_in
+            group = None
+        elif action in groups:
+            group = action
+        elif action == "login":
             invoke("codex", action, name)
-            return "refresh"
-        if action:
+            signed_in = signed_in_now(name)
+        else:
             invoke("codex", action, name, repo)
+            if action in ("switch", "project-shell", "chat", "resume", "sessions"):
+                branch = None
+            if action == "project-shell":
+                signed_in = signed_in_now(name)
 
 
 def projects(name, signed_in):
+    rows = repositories(name)
     while True:
-        rows = repositories(name)
         entries = (rows or []) + [("Clone public repository", "+"),
                                   ("Sign in and clone repository", "private"),
                                   ("Workspace root conversations", ".")]
         repo = choose(f"Projects in {name}", entries)
         if repo is None:
-            return
+            return signed_in
         if repo == ".":
-            action = choose("Workspace root", CONVERSATIONS if signed_in else [LOGIN])
-            if action:
+            while True:
+                action = choose("Workspace root", CONVERSATIONS if signed_in else [LOGIN])
+                if action is None:
+                    break
                 invoke("codex", action, name)
                 if action == "login":
-                    return
+                    signed_in = signed_in_now(name)
+            rows = repositories(name)
         elif repo in ("+", "private"):
             private = repo == "private"
             repo = ask("GitHub OWNER/REPO (Enter cancels): ")
             if repo and ask(f"Clone {repo} into {name}? [y/N] ").lower() == "y":
                 if not private or invoke("codex", "auth", name, repo) == 0:
                     invoke("codex", "clone" if private else "public-clone", name, repo)
-        elif repo and project_menu(name, repo, signed_in) == "refresh":
-            return
+                    rows = repositories(name)
+        else:
+            signed_in = project_menu(name, repo, signed_in)
 
 
 def sandbox_menu(agent, name):
@@ -282,35 +316,32 @@ def sandbox_menu(agent, name):
         if phase is None:
             print("Selected sandbox no longer appears in upstream inventory.")
             return
-        signed_in = False
-        if agent == "codex" and phase.casefold() == "ready":
-            try:
-                with progress("Checking ChatGPT login"):
-                    invoke(agent, "signed-in", name, capture=True)
-                signed_in = True
-            except (OSError, subprocess.SubprocessError):
-                print("ChatGPT login unconfirmed. Check login status or use device login.")
-        title = f"{agent.title()} sandbox: {name} [{phase}]"
-        if agent == "codex":
-            login = "signed in" if signed_in else "unconfirmed"
-            if phase.casefold() != "ready":
-                login = "unavailable"
-            elif not signed_in:
-                print("Check isolation in Diagnostics before ChatGPT sign-in in Sandbox administration.")
-            title += f" / ChatGPT: {login}"
-        action = choose(title, sandbox_actions(agent, phase, signed_in))
-        if action is None:
-            return
-        if not action:
-            continue
-        if action == "projects":
-            projects(name, signed_in)
-        elif action in ("transfer", "development", "diagnostics", "admin"):
-            codex_group(name, action, signed_in)
-        elif action in ("upload", "download"):
-            transfer(agent, name, action)
-        else:
-            invoke(agent, action, name)
+        ready = phase.casefold() == "ready"
+        signed_in = agent == "codex" and ready and signed_in_now(name)
+        while True:
+            title = f"{agent.title()} sandbox: {name} [{phase}]"
+            if agent == "codex":
+                login = "signed in" if signed_in else "unconfirmed"
+                if not ready:
+                    login = "unavailable"
+                elif not signed_in:
+                    print("Check isolation in Diagnostics before ChatGPT sign-in in Sandbox administration.")
+                title += f" / ChatGPT: {login}"
+            action = choose(title, sandbox_actions(agent, phase, signed_in))
+            if action is None:
+                return
+            if action == "projects":
+                signed_in = projects(name, signed_in)
+            elif action in ("transfer", "development", "diagnostics", "admin"):
+                signed_in = codex_group(name, action, signed_in)
+                if signed_in is None:
+                    break
+            elif action in ("upload", "download"):
+                transfer(agent, name, action)
+            else:
+                invoke(agent, action, name)
+                if action in ("start", "shell", "chat", "status") or not ready:
+                    break
 
 
 def create_codex():
@@ -376,13 +407,15 @@ def manage_deployment(store, uid):
         try:
             if kind == "switch":
                 store.switch(target)
-                return target
+                uid = target
+                continue
             name = ask("Deployment name (lowercase; Enter cancels): ")
             if not name:
                 continue
             if kind == "create":
-                return store.create(name)
-            store.rename(target, name)
+                uid = store.create(name)
+            else:
+                store.rename(target, name)
         except (deployments.Error, OSError) as exc:
             print(str(exc))
 

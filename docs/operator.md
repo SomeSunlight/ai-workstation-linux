@@ -98,6 +98,11 @@ Do not use a production ContextCanon workload before acceptance.
 
 ## Development in a named Codex sandbox
 
+In all cockpit menus, use **0** to go back one level or exit at the top.
+Actions leave the current menu open even on cancellation or failure.
+When a state change removes the current menu, AIW refreshes the available
+actions, for example after stopping the selected sandbox.
+
 Use **OpenShell + Codex** and create a sandbox when you need it. Group only
 mutually trusted repositories. Create a separate sandbox for unrelated tools.
 Nothing scans your GitHub account or clones other repositories. The dev2

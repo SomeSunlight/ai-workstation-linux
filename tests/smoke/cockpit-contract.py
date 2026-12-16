@@ -38,12 +38,12 @@ class CockpitContract(unittest.TestCase):
     def test_empty_workspace_and_login(self):
         with patch.object(c, "repositories", return_value=[]), patch.object(c, "invoke") as run:
             for signed_in, action in [(False, "login"), (True, "chat")]:
-                with patch.object(c, "ask", side_effect=["3", "1", "0"]):
+                with patch.object(c, "ask", side_effect=["3", "1", "0", "0"]):
                     c.projects("one", signed_in)
-                run.assert_called_with("codex", action, "one")
+                run.assert_any_call("codex", action, "one")
         with patch.object(c, "inventory", return_value=[("one", "Ready")]), \
              patch.object(c, "invoke", side_effect=[OSError(), 0, OSError()]) as run, \
-             patch.object(c, "ask", side_effect=["6", "1", "0"]):
+             patch.object(c, "ask", side_effect=["6", "1", "0", "0"]):
             c.sandbox_menu("codex", "one")
             run.assert_any_call("codex", "login", "one")
 
@@ -55,13 +55,59 @@ class CockpitContract(unittest.TestCase):
                           " 4) System administration", " 0) Exit"])
 
     def test_independent_diagnostics(self):
-        with patch.object(c, "ask", side_effect=["3", "6", "5", "6"]), \
+        with patch.object(c, "ask", side_effect=["3", "0", "6", "0", "5", "0", "6", "0"]), \
              patch.object(c, "invoke") as run:
             for group, args in [("development", ("tools", "python")),
                                 ("development", ("network", "python")),
                                 ("diagnostics", ("isolation",)), ("diagnostics", ("denial",))]:
                 c.codex_group("one", group, False)
                 run.assert_called_with("codex", args[0], "one", *args[1:])
+
+    def test_back_requires_zero(self):
+        with patch("builtins.input", side_effect=["", "q", KeyboardInterrupt(), "0"]) as answer:
+            self.assertIsNone(c.choose("Read only", [("Status", "status")]))
+        self.assertEqual(answer.call_count, 4)
+
+    def test_action_groups_persist(self):
+        for group, key in (("diagnostics", "status"), ("admin", "logout")):
+            number = "1" if group == "diagnostics" else "2"
+            with patch.object(c, "ask", side_effect=[number] * 3 + ["0"]), \
+                 patch.object(c, "invoke", side_effect=[0, 1, 130]) as run:
+                c.codex_group("one", group, True)
+                self.assertEqual(run.call_count, 3)
+                run.assert_called_with("codex", key, "one")
+        with patch.object(c, "ask", side_effect=["1", "", "2", "", "0"]), \
+             patch.object(c, "invoke") as run:
+            c.codex_group("one", "transfer", True)
+            run.assert_not_called()
+        with patch.object(c, "ask", side_effect=["3", "3"]), \
+             patch.object(c, "invoke", side_effect=[1, 0]):
+            self.assertIsNone(c.codex_group("one", "admin", True))
+
+    def test_project_groups_refresh_after_switch(self):
+        with patch.object(c, "ask", side_effect=["5", "1", "2", "1", "0", "6", "2", "2", "0", "0"]), \
+             patch.object(c, "invoke", side_effect=["old", 0, 0, "new", 1, 130, 0]) as run, \
+             patch("builtins.print") as output:
+            c.project_menu("one", "org/repo", True)
+            self.assertEqual([call.args[1] for call in run.call_args_list],
+                             ["branch", "repo-status", "switch", "branch", "repo-status", "access", "access"])
+            output.assert_any_call("\n--- one / org/repo [new] / Git ---")
+
+    def test_deployment_management_stays_after_create_and_switch(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            store = c.deployments.Deployments(Path(tmp))
+            original = store.initialize()
+            with patch.object(c, "ask", side_effect=["2", "other", "1", "0"]) as answer:
+                self.assertEqual(c.manage_deployment(store, original), original)
+                self.assertEqual(answer.call_count, 4)
+
+    def test_webui_and_system_stay(self):
+        for menu in (c.webui_menu, c.diagnostics_menu):
+            with patch.object(c, "webui_state", return_value="active"), \
+                 patch.object(c, "ask", side_effect=["1", "1", "1", "0"]), \
+                 patch.object(c, "invoke", side_effect=[1, 130, 0]) as run:
+                menu()
+                self.assertEqual(run.call_count, 3)
 
     def test_empty_gateway_and_error(self):
         with patch.object(Path, "exists", return_value=True), \

@@ -509,3 +509,21 @@ operator retest requires the new host checkout. Do not recreate the
 owner's sandbox. Check integrated login across exec calls, full policy,
 gateway attribution, isolation, WSL reboot and opted-in npm on the
 appropriate target. Retain independent native Hermes safety gates.
+
+### #20 / draft #21 — Owner UX refinement after e339f67
+
+Fast Track ACTIVE through tested pushes and draft CI handoff. Owner accepted
+the navigation hierarchy and project menu on the updated host. Preserve
+those and all sandbox, project, policy and release boundaries.
+
+- [x] Keep every action in its current menu until explicit 0 or invalidation.
+  Refresh changed state and test success, failure and cancellation paths.
+- [ ] Inspect pinned native evidence for policy and denial attribution.
+- [ ] Add project-independent complete and individual checks, tool inventory,
+  concise results, details and selective retries with deterministic tests.
+- [ ] Document observations, push branch, update the draft and monitor CI.
+
+Navigation checkpoint — 19 cockpit tests passed locally. Explicit 0
+returns one level. Cancellation, failure and invalid choices stay in
+place. Branch changes refresh the label and a stopped sandbox leaves
+its Ready actions. Hermes deployment management retains the selection.
