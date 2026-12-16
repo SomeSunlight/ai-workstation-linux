@@ -100,7 +100,7 @@ Do not use a production ContextCanon workload before acceptance.
 
 Use **OpenShell + Codex** and create a sandbox when you need it. Group only
 mutually trusted repositories. Create a separate sandbox for unrelated tools.
-Nothing scans your GitHub account or clones other repositories. The dev1
+Nothing scans your GitHub account or clones other repositories. The dev2
 image uses the existing Codex and uv pins, Python 3.12 alongside the base
 Python, build tools, ShellCheck and SHA-256 pinned Node 24.11.1 with npm.
 Ubuntu packages follow the signed distribution archive at build time.
@@ -141,7 +141,11 @@ Existing images, policies and sandboxes are never upgraded in place.
    with a one-hour timeout. Authenticate again after expiry, daemon loss or
    sandbox restart. **Sandbox administration → Clear sandbox GitHub cache**
    clears all entries in that sandbox. Revoke the PAT on GitHub when done.
-   **Development environment** checks local tool versions with no checkout.
+   **Development environment** runs a disposable Git commit and readback.
+   Select Python/uv, Node/npm or both for offline reference programs. The
+   checks use private temporary directories and a clean tool environment.
+   The dev2 image makes the copied /opt toolchains root-owned. Older images
+   keep their original ownership and still require read-only policy enforcement.
    Run project-specific installs and tests in **Open project shell** only
    after reviewing project instructions and trusting the code.
 7. Select a project to start, resume or pick a conversation in that checkout.
@@ -161,7 +165,7 @@ Existing images, policies and sandboxes are never upgraded in place.
 Use `aiw codex ACTION NAME OWNER/REPO` for `auth`, `access`, `clone`,
 `public-clone`, `project-shell`, `author`, `repo-status`, `branch`, `switch`,
 `update`, `test-push`, `actions`, `chat`, `resume` and `sessions`. Use just
-the sandbox name with `repos`, `tools`, `logout`, `isolation`, `policy`,
+the sandbox name with `repos`, `tools [git|python|node|all]` (selection follows NAME), `logout`, `isolation`, `policy`,
 `logs` and `follow`. Use `aiw codex monitor` for the dedicated gateway.
 
 For Issue and PR maintenance use

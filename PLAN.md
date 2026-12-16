@@ -442,3 +442,31 @@ or live OpenShell transport tested. Next verify the dedicated cache exec
 on the target, check repository access and show the local SHA, summary
 and refs/heads/issue/20-codex-qualification before a separately authorized
 fast-forward push. No disposable branch probe for this milestone.
+
+### 2026-12-16 — Authenticated continuation (#20 / draft #21)
+
+Fast Track ACTIVE through correction batch CI and live handoff or material
+runtime blocker. Ordinary fast-forward pushes to the existing development
+branch and draft updates authorized. Owner alone merges and releases.
+No policy, Windows, main or permission changes.
+
+- [x] Retrieve the sandbox cache entry in another exec, verify GitHub identity,
+  configure only local noreply author, push unchanged 885607e and verify
+  remote ref and PR head. Owner used the sandbox checkout with the old host.
+- [x] Both 885607e source-and-operator jobs passed (49829862900 and 49829879675). Local os.openpty raises EACCES before the harness starts. Preserve the CI PTY gate.
+- [x] Implement and exercise disposable offline Git, Python/uv and Node/npm
+  fixtures with protected executables and explicit toolchain selection.
+- [ ] Separate host exposure, denial, positive network and optional GitHub
+  checks with safe status reporting, tests and operator instructions.
+- [ ] Verify final branch and CI, update draft and record live boundaries.
+
+Image scope — dev1 retained sandbox ownership of the copied Python tree
+and archive IDs for Node. Keep the existing policy read-only boundary.
+Use a fresh dev2 build tag for root-owned tools and test the actual offline
+fixtures in image CI. No mutation of existing images or sandboxes.
+
+885607e push CI 49829862900 passed all five jobs. PR CI 49829879675
+failed upstream-artifacts only (exit 22, exact cause unavailable from
+sandbox). Draft comment 7775661312 records evidence. All three local
+fixtures passed directly in dev1, plus 12 development and 13 cockpit
+tests. New image build and ownership checks run in CI.

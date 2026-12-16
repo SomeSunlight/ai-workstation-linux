@@ -178,7 +178,9 @@ AUTH = ("GitHub sign-in / renew", "auth")
 def codex_group(name, group, signed_in):
     groups = {
         "transfer": [("Upload file/directory", "upload"), ("Download file/directory", "download")],
-        "development": [("Local tool versions", "tools")],
+        "development": [("Offline Git, Python/uv and Node/npm checks", "all"),
+                        ("Offline Git only", "git"), ("Offline Git and Python/uv", "python"),
+                        ("Offline Git and Node/npm", "node")],
         "diagnostics": [("Full upstream status", "status"), ("Sandbox logs", "logs"),
                         ("Follow live sandbox logs", "follow"), ("Effective policy", "policy"),
                         ("Check isolation before login", "isolation"), ("Login status", "login-status")],
@@ -186,7 +188,9 @@ def codex_group(name, group, signed_in):
                   ("Clear sandbox GitHub cache", "logout"), ("Stop selected sandbox", "stop")],
     }
     action = choose(f"{name} / {group}", groups[group])
-    if action in ("upload", "download"):
+    if group == "development" and action:
+        invoke("codex", "tools", name, action)
+    elif action in ("upload", "download"):
         transfer("codex", name, action)
     elif action:
         invoke("codex", action, name)

@@ -1,5 +1,9 @@
 """Run only inside the selected sandbox, via python3 -I -c."""
 import base64
+import contextlib
+import shutil
+import tempfile
+import time
 import getpass
 import json
 import os
@@ -261,14 +265,112 @@ def switch(path):
         git(path, "switch", "--no-overwrite-ignore", "--track", "-c", name, "refs/remotes/origin/" + name)
 
 
-def tools():
-    failures = []
-    for tool in ("git", "/opt/aiw-python/bin/python3", "/usr/local/bin/uv", "/opt/node/bin/node"):
+GIT = "/usr/bin/git"
+PYTHON = "/opt/aiw-python/bin/python3.14"
+UV = "/usr/local/bin/uv"
+NODE = "/opt/node/bin/node"
+NPM = "/opt/node/lib/node_modules/npm/bin/npm-cli.js"
+TOOL_PATH = "/opt/aiw-python/bin:/opt/node/bin:/usr/local/bin:/usr/bin:/bin"
+
+
+def cleanup_fixture(path, identity):
+    """Only this invocation's private, generated fixture is disposable."""
+    if not shutil.rmtree.avoids_symlink_attacks:
+        return False
+    for delay in (0, .05, .15, .35):
+        time.sleep(delay)
         try:
-            print(tool, run(tool, "--version"))
-        except (OSError, ValueError, sp.SubprocessError):
-            failures.append(tool)
-    require(not failures, "Unavailable tools: " + ", ".join(failures))
+            current = path.lstat()
+            if path.is_symlink() or (current.st_dev, current.st_ino) != identity:
+                return False
+            shutil.rmtree(path)
+            return True
+        except FileNotFoundError:
+            if not os.path.lexists(path):
+                return True
+        except OSError:
+            pass
+    return False
+
+
+@contextlib.contextmanager
+def fixture():
+    path = Path(tempfile.mkdtemp(prefix="aiw-check-"))
+    info = path.lstat()
+    env = dict(HOME=str(path), TMPDIR=str(path), PATH=TOOL_PATH, LANG="C.UTF-8",
+               GIT_CONFIG_NOSYSTEM="1", GIT_TERMINAL_PROMPT="0", UV_PYTHON_DOWNLOADS="never")
+    try:
+        yield path, env
+    finally:
+        if not cleanup_fixture(path, (info.st_dev, info.st_ino)):
+            print("[BLOCKED] Private check scratch retained:", path, file=sys.stderr)
+
+
+def check(label, fn):
+    print("[..]", label, flush=True)
+    try:
+        detail = fn()
+    except (OSError, sp.SubprocessError, ValueError, KeyError) as exc:
+        # Only fixed diagnostics from our own checks, never tool stderr.
+        reason = str(exc) if type(exc) is ValueError else type(exc).__name__
+        print("[FAIL]", label, reason)
+        return False
+    print("[PASS]", label, detail or "")
+    return True
+
+
+def git_fixture(path, env):
+    def local(*args):
+        return run(GIT, *args, cwd=path, env=env)
+    local("init", "--template=", "-b", "fixture")
+    (path / "sample").write_text("local reference\n")
+    local("add", "sample")
+    local("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+          "commit", "-m", "local reference")
+    require(local("show", "HEAD:sample") == "local reference" and not local("status", "--porcelain"),
+            "Git round trip failed.")
+    return local("--version")
+
+
+def python_fixture(path, env):
+    script = path / "reference.py"
+    script.write_text("import sys, pathlib\n"
+                      "assert pathlib.Path(sys.executable).resolve() == pathlib.Path(" + repr(PYTHON) + ")\n"
+                      "assert sum(range(5)) == 10\nprint('ok')\n")
+    require(run(PYTHON, "-I", str(script), cwd=path, env=env) == "ok", "Python fixture failed.")
+    require(run(UV, "--no-config", "--no-cache", "--offline", "run", "--no-project",
+                "--isolated", "--python", PYTHON, "python", "-I", str(script),
+                cwd=path, env=env) == "ok", "uv fixture failed.")
+    return run(PYTHON, "--version", cwd=path, env=env) + " / " + run(UV, "--version", cwd=path, env=env)
+
+
+def node_fixture(path, env):
+    (path / "package.json").write_text('{"private":true,"scripts":{"test":"node reference.js"}}')
+    (path / "reference.js").write_text("if (process.execPath !== '" + NODE + "') process.exit(1);\n"
+                                      "console.log(6 * 7);\n")
+    require(run(NODE, NPM, "--offline", "--silent", "test", cwd=path, env=env) == "42",
+            "npm fixture failed.")
+    return run(NODE, "--version", cwd=path, env=env) + " / npm " + run(NODE, NPM, "--version", cwd=path, env=env)
+
+
+def tools(selection="all"):
+    require(selection in ("all", "git", "python", "node"), "Select git, python, node or all.")
+    ok = True
+    for name, fn, binaries in (("git", git_fixture, [GIT]), ("python", python_fixture, [PYTHON, UV]),
+                               ("node", node_fixture, [NODE, NPM])):
+        if name not in ("git", selection) and selection != "all":
+            print("[SKIPPED]", name, "not selected")
+            continue
+        for binary in binaries:
+            command = "npm" if binary == NPM else Path(binary).name.split(".")[0]
+            if binary == PYTHON:
+                command = "python3"
+            resolved = shutil.which(command)
+            print(command, "PATH:", ascii(os.path.realpath(resolved)) if resolved else "missing",
+                  "fixture:", binary)
+        with fixture() as (path, env):
+            ok &= check(name, lambda: fn(path, env))
+    require(ok, "Local reference checks failed.")
 
 
 def isolation():
@@ -327,8 +429,8 @@ def main(action, repo="", *args):
         token_for(repo)
         print("GitHub credential retrieved in a separate exec for", repo)
         return
-    if action == "tools":
-        return tools()
+    if action in ("tools", "preflight"):
+        return tools(repo or "all")
     if action == "public-clone":
         return clone(repo, public=True)
     if action == "repos":

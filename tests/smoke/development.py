@@ -120,9 +120,37 @@ class Development(unittest.TestCase):
             d.switch(self.path)
 
     def test_tools_without_projects(self):
-        with patch.object(d, "run", return_value="version") as run:
-            d.main("tools")
-        self.assertEqual(run.call_count, 4)
+        out = io.StringIO()
+        with patch.dict(os.environ, VIRTUAL_ENV="/untrusted", UV_PYTHON="bad", NODE_OPTIONS="bad"), \
+             patch.object(d, "checkout", side_effect=AssertionError), \
+             patch.object(d, "python_fixture") as python, patch.object(d, "node_fixture") as node, \
+             contextlib.redirect_stdout(out):
+            d.tools("python")
+        self.assertIn("[PASS] git", out.getvalue())
+        self.assertIn("[SKIPPED] node", out.getvalue())
+        node.assert_not_called()
+        path, env = python.call_args.args
+        self.assertFalse(path.exists())
+        self.assertFalse({"VIRTUAL_ENV", "UV_PYTHON", "NODE_OPTIONS"} & env.keys())
+        self.assertEqual(env["PATH"], d.TOOL_PATH)
+        self.assertFalse(self.path.exists())
+        with self.assertRaises(ValueError):
+            d.tools(REPO)
+
+    def test_fixture_cleanup(self):
+        with d.fixture() as (path, env):
+            (path / "link").symlink_to(self.source)
+        self.assertTrue(self.source.is_dir())
+        self.assertFalse(path.exists())
+        self.assertTrue(d.cleanup_fixture(path, (0, 0)))
+        with d.fixture() as (path, env):
+            self.assertFalse(d.cleanup_fixture(path, (0, 0)))
+            stat = path.stat()
+            identity = (stat.st_dev, stat.st_ino)
+            with patch.object(d.time, "sleep"), patch.object(d.shutil, "rmtree", side_effect=PermissionError) as remove:
+                remove.avoids_symlink_attacks = True
+                self.assertFalse(d.cleanup_fixture(path, identity))
+                self.assertEqual(remove.call_count, 4)
 
     def test_foreground_cache_across_processes(self):
         self.fake.stop()

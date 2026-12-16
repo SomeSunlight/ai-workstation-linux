@@ -14,7 +14,7 @@ GATEWAY=aiw-codex
 ENVFILE="$HOME/.config/openshell/gateway.env"
 RECEIPT="$HOME/.local/state/aiw/codex-gateway"
 VERSION="$(pin openshell)"
-IMAGE="localhost/aiw-codex:$(pin codex.tag)-dev1"
+IMAGE="localhost/aiw-codex:$(pin codex.tag)-dev2"
 osh() {
     local -a prefix=()
     if [[ "${1:-}" == --probe ]]; then
@@ -124,6 +124,8 @@ sandbox_session() {
         umask 077
         export HOME=/sandbox CODEX_HOME=/sandbox/.codex TMPDIR=/sandbox/.tmp SQLITE_TMPDIR=/sandbox/.tmp
         export XDG_CACHE_HOME=/sandbox/.cache
+        export PATH=/opt/aiw-python/bin:/opt/node/bin:/opt/aiw-codex/bin:/usr/local/bin:/usr/bin:/bin
+        unset UV_PYTHON PYTHONPATH PYTHONHOME NODE_OPTIONS
         unset VIRTUAL_ENV GIT_TRACE GIT_TRACE_CURL GIT_CURL_VERBOSE GIT_TRACE2 GIT_TRACE2_EVENT GIT_TRACE2_PERF
         unset OPENAI_API_KEY CODEX_API_KEY GH_TOKEN GITHUB_TOKEN
         for dir in "$CODEX_HOME" "$TMPDIR" /sandbox/workspace; do
@@ -218,10 +220,11 @@ case "$ACTION" in
     chat) runtime_check; verify_gateway; conversation "${3:-}" codex --no-daemon --sandbox danger-full-access --ask-for-approval on-request ;;
     resume) runtime_check; verify_gateway; conversation "${3:-}" codex --no-daemon --sandbox danger-full-access --ask-for-approval on-request resume --last ;;
     sessions) runtime_check; verify_gateway; conversation "${3:-}" codex --no-daemon --sandbox danger-full-access --ask-for-approval on-request resume ;;
-    repos|isolation|tools|github|logout|branch|switch|actions|author|repo-status|update|clone|public-clone|access|auth|test-push)
+    repos|isolation|tools|preflight|github|logout|branch|switch|actions|author|repo-status|update|clone|public-clone|access|auth|test-push)
         runtime_check; verify_gateway; require_phase "$NAME" Ready
         case "$ACTION" in
-            repos|isolation|tools|logout) development --no-tty "$ACTION" ;;
+            tools|preflight) development --no-tty "$ACTION" "${3:-all}" ;;
+            repos|isolation|logout) development --no-tty "$ACTION" ;;
             auth) github_login "${3:?Specify OWNER/REPO}" ;;
             github) development --tty github "${3:?Specify OWNER/REPO}" "${4:?Specify method}" "${5:?Specify resource}" ;;
             author|switch|test-push) development --tty "$ACTION" "${3:?Specify OWNER/REPO}" ;;
@@ -234,5 +237,5 @@ case "$ACTION" in
     policy) host_guard; verify_gateway; osh policy get "$NAME" --full ;;
     follow) host_guard; verify_gateway; osh logs --tail "$NAME" ;;
     logs) host_guard; verify_gateway; osh logs "$NAME" ;;
-    *) fail 'Usage: aiw codex list | install NAME [--allow-npm] | status|start|stop|login|login-status|shell|monitor|policy|follow|logs|isolation|repos|tools|logout NAME | github NAME OWNER/REPO METHOD RESOURCE | chat|resume|sessions NAME [OWNER/REPO] | auth|clone|public-clone|project-shell|branch|switch|repo-status|author|update|access|actions|test-push NAME OWNER/REPO | upload|download NAME SOURCE DESTINATION' ;;
+    *) fail 'Usage: aiw codex list | install NAME [--allow-npm] | status|start|stop|login|login-status|shell|monitor|policy|follow|logs|isolation|repos|logout NAME | tools NAME [git|python|node|all] | github NAME OWNER/REPO METHOD RESOURCE | chat|resume|sessions NAME [OWNER/REPO] | auth|clone|public-clone|project-shell|branch|switch|repo-status|author|update|access|actions|test-push NAME OWNER/REPO | upload|download NAME SOURCE DESTINATION' ;;
 esac

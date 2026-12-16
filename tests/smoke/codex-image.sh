@@ -23,6 +23,10 @@ shellcheck --version
 uv --version
 test -x /usr/lib/git-core/git-remote-http
 test -x /opt/aiw-python/bin/python3.14
+for tool in /opt/aiw-python/bin/python3.14 /opt/node/bin/node /usr/local/bin/uv; do
+    test "$(stat -c %u "$tool")" = 0
+    test ! -w "$tool"
+done
 test ! -e /mnt/c
 test ! -S /run/podman/podman.sock
 '
@@ -30,6 +34,7 @@ echo '[OK] Built and executed the exact reviewed Codex image (without OpenShell)
 
 # Execute the production session wrapper with an offline container in place
 # of OpenShell transport. No credentials, account or host directory required.
+# shellcheck disable=SC1090  # Extract only the two production wrappers under test.
 source <(sed -n '/^sandbox_session() {/,/^}/p; /^development() {/,/^}/p' "$ROOT/bin/aiw-codex")
 sandbox_exec() {
     [[ "$1" == --no-tty && "$2" == -- ]]
@@ -50,4 +55,5 @@ sandbox_session --no-tty /bin/sh -ec '
     case "$version" in *"PATH aliases"*|*"CODEX_HOME points"*) exit 1 ;; esac
 '
 development --no-tty repos
+development --no-tty tools all
 echo '[OK] Private first invocation and empty sandbox repository inventory.'
