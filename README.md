@@ -26,7 +26,9 @@ The previous experiments remain historical evidence in Git and
 The numbered cockpit separates sandbox management, project-independent
 development checks and individual repositories. GitHub credentials stay
 in the selected sandbox's memory cache, with an eight-hour default per
-store. Public clones work without signing in.
+store. **Work on a project** shows the GitHub sign-in for each checkout.
+When you start or resume a Codex conversation without a cached sign-in,
+you can sign in there or continue locally. Public clones need no token.
 
 The owner accepted the implementation baseline and reported all eight
 development checks passing on AIW-Linux. Full runtime qualification

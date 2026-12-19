@@ -1,32 +1,27 @@
 # AI Workstation Linux — development and acceptance plan
 
-## #26 — GitHub sign-in when entering a project conversation
+## #26 — Project sign-in and conversation launch
 
-Keep the selected sandbox, repository and conversation action while
-handling sign-in. Preserve local work, the recovery shell and explicit
-renewal. Keep network checks and write operations outside this decision.
+The owner accepted the project sign-in workflow on 2026-12-19.
+[PR #28](https://github.com/SomeSunlight/ai-workstation-linux/pull/28)
+records the reviewed revision, final checks and GitHub merge outcome.
+The implementation revision used for verification was `118ab7f`.
 
-- [x] Show local, scoped status and handle missing prerequisites for new,
-  last and selected conversations without duplicate launches.
-- [x] Test navigation, repository isolation, cancellation, retry and local
-  continuation for all three actions. Document the operator flow. All 29
-  cockpit tests passed locally, including cache loss while the menu is open.
-- [x] Review the diff and run the 26 development tests covering the shared
-  sign-in and cache implementation. All passed. The review PR linked from
-  [#26](https://github.com/SomeSunlight/ai-workstation-linux/issues/26)
-  records exact-head CI. Live acceptance of this flow remains separate.
+- [x] Show GitHub sign-in separately for every repository before selection.
+  Refresh the list on return. Display sandbox, checkout, branch and sign-in
+  status inside project, Git and repository settings menus.
+- [x] Keep the chosen conversation action through ChatGPT and optional
+  GitHub sign-in. Preserve retry, local work, Back, explicit renewal and
+  the independent recovery shell.
+- [x] Verify all three entry points, cancellation, cache loss and scope.
+  A local read-only check found one cached and one missing sign-in across
+  two checkouts. All 84 Python tests and both CI workflows passed at
+  `118ab7f`. The [operator guide](docs/operator.md#development-in-a-named-codex-sandbox)
+  describes the workflow.
 
-### #26 — Show sign-in before project selection
-
-- [x] Include each repository's local GitHub status with the inventory in
-  one sandbox call. Keep unknown status distinct from a missing credential.
-- [x] Put status inside relevant menu headers and refresh project rows on
-  return. Preserve selection keys, explicit verification and local work.
-- [x] Verify mixed credentials, unavailable cache and navigation after
-  sign-in. Updated operator guidance for draft #28. Local checks passed
-  with 31 cockpit and 27 development tests. A read-only inventory in
-  the current sandbox returned one cached and one missing sign-in.
-  This checks local cache scope only. No GitHub access has been inferred.
+A cache entry indicates local availability only. Broader credential
+lifecycle and restart qualification remains tracked in
+[#20](https://github.com/SomeSunlight/ai-workstation-linux/issues/20).
 
 ## #24 — Restored Codex access on existing sandboxes
 
