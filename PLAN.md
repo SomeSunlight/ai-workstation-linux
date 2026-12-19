@@ -16,6 +16,18 @@ renewal. Keep network checks and write operations outside this decision.
   [#26](https://github.com/SomeSunlight/ai-workstation-linux/issues/26)
   records exact-head CI. Live acceptance of this flow remains separate.
 
+### #26 — Show sign-in before project selection
+
+- [x] Include each repository's local GitHub status with the inventory in
+  one sandbox call. Keep unknown status distinct from a missing credential.
+- [x] Put status inside relevant menu headers and refresh project rows on
+  return. Preserve selection keys, explicit verification and local work.
+- [x] Verify mixed credentials, unavailable cache and navigation after
+  sign-in. Updated operator guidance for draft #28. Local checks passed
+  with 31 cockpit and 27 development tests. A read-only inventory in
+  the current sandbox returned one cached and one missing sign-in.
+  This checks local cache scope only. No GitHub access has been inferred.
+
 ## #24 — Restored Codex access on existing sandboxes
 
 Base d38a3b0 is the owner merge of #23 and matches the reviewed tree.

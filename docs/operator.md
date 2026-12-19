@@ -154,7 +154,14 @@ Existing images, policies and sandboxes are never upgraded in place.
    under **Sandbox administration**, enable device codes in ChatGPT
    security settings if necessary and complete the native prompt in your
    browser. No callback port is opened. Keep codes out of logs and chat.
-4. Use **Work on a project → Clone public repository** with `OWNER/REPO`.
+4. Open **Work on a project**. Each repository shows its own local GitHub
+   status. **Sign-in cached** means a credential is present for that path.
+   **Not signed in** means no matching entry was found. **Unknown** means
+   AIW could not read the status. Returning to this list refreshes all rows
+   in one sandbox call without contacting GitHub. Project, Git and settings
+   menus show the selected checkout, branch and sign-in status together.
+
+   To add a checkout, use **Clone public repository** with `OWNER/REPO`.
    Public clones require no token. For private projects choose **Clone private
    repository**. Checkouts live in `/sandbox/workspace/OWNER/REPO`.
    Choose **Workspace root conversations** for previous root sessions.

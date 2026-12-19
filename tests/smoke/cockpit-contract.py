@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Mocked operator contracts: no host, gateway, network or sandbox mutation."""
 import importlib.util
+import io
 import json
 from pathlib import Path
 import unittest
@@ -41,7 +42,7 @@ class CockpitContract(unittest.TestCase):
     @patch.object(c, "github_status", return_value="cached")
     def test_numbered_project_navigation(self, status):
         with patch.object(c, "inventory", return_value=[("one", "Ready")]), \
-             patch.object(c, "invoke", side_effect=["", '["org/example"]', "feature", 0, "feature", "", ""]), \
+             patch.object(c, "invoke", side_effect=["", '{"org/example":"cached"}', "feature", 0, "feature", "{}"]), \
              patch.object(c, "ask", side_effect=["1", "1", "2", "0", "0", "0"]), \
              patch("builtins.print") as output:
             c.sandbox_menu("codex", "one")
@@ -50,7 +51,7 @@ class CockpitContract(unittest.TestCase):
 
     @patch.object(c, "github_status", return_value="missing")
     def test_empty_workspace_and_login(self, status):
-        with patch.object(c, "repositories", return_value=[]), patch.object(c, "invoke") as run:
+        with patch.object(c, "repositories", return_value={}), patch.object(c, "invoke") as run:
             for signed_in, action in [(False, "login"), (True, "chat")]:
                 with patch.object(c, "ask", side_effect=["3", "1", "0", "0"]):
                     c.projects("one", signed_in)
@@ -60,6 +61,33 @@ class CockpitContract(unittest.TestCase):
              patch.object(c, "ask", side_effect=["6", "1", "0", "0"]):
             c.sandbox_menu("codex", "one")
             run.assert_any_call("codex", "login", "one")
+
+    def test_project_list_and_headers_track_repository_sign_in(self):
+        before = {"org/first": "cached", "org/second": "missing", "org/third": "unknown"}
+        after = {**before, "org/second": "cached"}
+        with patch.object(c, "invoke", side_effect=[json.dumps(before), "work", 0, "cached",
+                                                  json.dumps(after)]) as run, \
+             patch.object(c, "ask", side_effect=["2", "5", "0", "6", "1", "0", "0", "0"]), \
+             patch("sys.stdout", new_callable=io.StringIO) as output:
+            c.projects("box", True)
+        first, second = output.getvalue().split("--- Projects in box ---\n")[1:]
+        self.assertTrue(first.startswith("ChatGPT: Signed in\n 1) org/first   [GitHub: Sign-in cached]\n"
+                                         " 2) org/second  [GitHub: Not signed in]\n"
+                                         " 3) org/third   [GitHub: Unknown]\n"))
+        for suffix in ("", " / Git", " / Settings"):
+            self.assertIn(f"--- box / org/second [work]{suffix} ---\nChatGPT: Signed in\n"
+                          "GitHub: Not signed in for this repository\n 1)", first)
+        self.assertIn(" 2) org/second  [GitHub: Sign-in cached]", second)
+        self.assertEqual([call.args[1] for call in run.call_args_list],
+                         ["projects-json", "branch", "auth", "github-status", "projects-json"])
+        run.assert_any_call("codex", "auth", "box", "org/second")
+
+    def test_admin_header_refreshes_after_clear(self):
+        with patch.object(c, "invoke", side_effect=[0, "missing"]), \
+             patch.object(c, "ask", side_effect=["2", "0"]), \
+             patch("sys.stdout", new_callable=io.StringIO) as output:
+            c.codex_group("one", "admin", True, c.github_label("cached"))
+        self.assertIn("--- one / admin ---\nChatGPT: Signed in\nGitHub: Not signed in\n", output.getvalue())
 
     def test_project_conversation_choices(self):
         for index, (label, action) in enumerate(c.CONVERSATIONS, 1):
@@ -134,13 +162,14 @@ class CockpitContract(unittest.TestCase):
             run.assert_called_with("codex", "auth", "box", "org/project")
 
     def test_unavailable_inventory_never_becomes_empty(self):
-        for result in (OSError(), c.subprocess.CalledProcessError(1, "repos-json"),
-                       "", "null", "{}", "[1]", '["invalid"]', '["org/repo"'):
+        for result in (OSError(), c.subprocess.CalledProcessError(1, "projects-json"),
+                       "", "null", "[]", "[1]", '{"invalid":"cached"}', '{"org/repo":"wrong"}',
+                       '{"org/repo"'):
             with patch.object(c, "invoke", side_effect=[result]), \
                  patch.object(c, "choose", return_value=None) as choose:
                 self.assertTrue(c.projects("one", True))
                 self.assertEqual([key for _, key in choose.call_args.args[1]], ["retry", "shell"])
-        with patch.object(c, "invoke", side_effect=[OSError(), 0, "", "[]"]) as run, \
+        with patch.object(c, "invoke", side_effect=[OSError(), 0, "", "{}"]) as run, \
              patch.object(c, "choose", side_effect=["shell", "retry", None]) as choose:
             c.projects("one", True)
             run.assert_any_call("codex", "shell", "one")
