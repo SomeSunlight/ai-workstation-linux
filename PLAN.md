@@ -22,8 +22,9 @@ argument. Preserve existing workspaces, sessions, credentials and policy.
   Separate clone and credential lifecycle scenarios remain under #20.
 
 [PR #25](https://github.com/SomeSunlight/ai-workstation-linux/pull/25)
-is the authoritative record of the final checks, merge status and resulting
-commit on `main`. The tested host revision above identifies the live test.
+was squash-merged by the owner on 2026-12-16 as
+`421349304ec5bf75e0dbe24ab3e9d7985284f613` on `main`. The Git tree matches
+the reviewed head `f891cb8`. The tested host revision above identifies the live test.
 
 The recovery shell has no development module dependency. The native
 single-file upload uses a new path per operation. A pinned host digest
