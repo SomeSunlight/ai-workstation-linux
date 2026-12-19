@@ -158,9 +158,20 @@ Existing images, policies and sandboxes are never upgraded in place.
    Public clones require no token. For private projects choose **Clone private
    repository**. Checkouts live in `/sandbox/workspace/OWNER/REPO`.
    Choose **Workspace root conversations** for previous root sessions.
-5. For authenticated work use **Repository settings → GitHub authentication**.
-   AIW also offers sign-in when an operation needs it. You can decline.
-   After signing in, confirm once to continue a safe operation. If a change
+5. Open the project and choose **New Codex conversation**, **Continue last
+   conversation** or **Select conversation**. If necessary, complete ChatGPT
+   device sign-in first. AIW checks the selected repository's local GitHub
+   cache again at launch. A matching entry adds no prompt or network check.
+   If the entry is missing or the status is unknown, AIW offers three choices.
+   - **Sign in and continue** to use the hidden prompt and start the chosen
+     action once. If sign-in fails or you cancel, retry, work locally or go back.
+   - **Continue without GitHub sign-in** for local work and public reads.
+   - **Back** to return to the same project without starting Codex.
+
+   For explicit renewal use **Repository settings → GitHub authentication**.
+   No new clone is needed. Git author configuration remains separate.
+   Other GitHub operations that require sign-in ask for confirmation before
+   continuing a safe operation. If a change
    was submitted or its outcome is unclear, inspect GitHub before acting
    again. Public reads and public clones can run without signing in.
    Prepare a short-lived fine-grained PAT limited to the intended repositories.

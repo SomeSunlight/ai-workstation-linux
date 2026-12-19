@@ -1,5 +1,21 @@
 # AI Workstation Linux — development and acceptance plan
 
+## #26 — GitHub sign-in when entering a project conversation
+
+Keep the selected sandbox, repository and conversation action while
+handling sign-in. Preserve local work, the recovery shell and explicit
+renewal. Keep network checks and write operations outside this decision.
+
+- [x] Show local, scoped status and handle missing prerequisites for new,
+  last and selected conversations without duplicate launches.
+- [x] Test navigation, repository isolation, cancellation, retry and local
+  continuation for all three actions. Document the operator flow. All 29
+  cockpit tests passed locally, including cache loss while the menu is open.
+- [x] Review the diff and run the 26 development tests covering the shared
+  sign-in and cache implementation. All passed. The review PR linked from
+  [#26](https://github.com/SomeSunlight/ai-workstation-linux/issues/26)
+  records exact-head CI. Live acceptance of this flow remains separate.
+
 ## #24 — Restored Codex access on existing sandboxes
 
 Base d38a3b0 is the owner merge of #23 and matches the reviewed tree.

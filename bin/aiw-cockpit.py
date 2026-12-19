@@ -185,6 +185,7 @@ def sandbox_actions(agent, phase, signed_in=True):
 CONVERSATIONS = [("New Codex conversation", "chat"),
                  ("Continue last conversation", "resume"),
                  ("Select conversation", "sessions")]
+CONVERSATION_LABELS = {action: label for label, action in CONVERSATIONS}
 LOGIN = ("Sign in with ChatGPT (device code)", "login")
 AUTH = ("GitHub authentication (sign in or renew)", "auth")
 
@@ -371,12 +372,35 @@ def github_status(name, repo=None):
         with progress("Checking local GitHub sign-in", immediate=False):
             state = invoke("codex", "github-status", name, *args, capture=True).strip()
     except (OSError, subprocess.SubprocessError, KeyboardInterrupt):
-        return "Unknown"
+        return "unknown"
+    return state if state in ("cached", "missing") else "unknown"
+
+
+def github_label(state, project=False):
     if state == "cached":
-        return "Signed in (cached for this repository)" if repo else "Signed in (one or more repositories)"
+        return "Sign-in cached for this repository (local check)" if project else "Sign-in cached for one or more repositories"
     if state == "missing":
-        return "Not signed in for this repository" if repo else "Not signed in"
+        return "Not signed in for this repository" if project else "Not signed in"
     return "Unknown"
+
+
+def offer_project_github(name, repo, title, state):
+    if state == "cached":
+        return True
+    print("GitHub:", github_label(state, project=True))
+    print("Sign in for private repositories, pushes or GitHub changes. Local work and public reads can continue.")
+    while True:
+        choice = choose(title, [("Sign in and continue", "auth"),
+                                ("Continue without GitHub sign-in", "local")])
+        if choice is None:
+            return False
+        if choice == "local":
+            return True
+        # The existing terminal flow verifies this repository and checks
+        # cache retrieval in a separate exec before reporting success.
+        if invoke("codex", "auth", name, repo) == 0:
+            return True
+        print("GitHub sign-in did not complete. Try again, continue locally or go back.")
 
 
 def advanced_admin(name):
@@ -469,13 +493,15 @@ def project_menu(name, repo, signed_in):
                 return signed_in
         title = f"{name} / {repo} [{ascii(branch)[1:-1]}]"
         print("ChatGPT:", "Signed in" if signed_in else "Unconfirmed")
-        print("GitHub:", github)
+        print("GitHub:", github_label(github, project=True))
         if group:
             action = choose(title + (" / Git" if group == "git" else " / Settings"), groups[group])
         else:
-            entries = CONVERSATIONS if signed_in else [LOGIN]
-            action = choose(title, entries + [("Open project shell", "project-shell"),
-                                             ("Git operations", "git"), ("Repository settings", "settings")])
+            entries = CONVERSATIONS + [("Open project shell", "project-shell"),
+                                       ("Git operations", "git"), ("Repository settings", "settings")]
+            if not signed_in:
+                entries.append(LOGIN)
+            action = choose(title, entries)
         if action is None:
             if not group:
                 return signed_in
@@ -486,6 +512,21 @@ def project_menu(name, repo, signed_in):
             invoke("codex", action, name)
             signed_in = signed_in_now(name)
         else:
+            if action in CONVERSATION_LABELS:
+                selected = f"{title} / {CONVERSATION_LABELS[action]}"
+                if not signed_in:
+                    print("Codex requires ChatGPT sign-in. Check sandbox isolation before signing in.")
+                    if choose(selected, [LOGIN]) is None:
+                        continue
+                    rc = invoke("codex", "login", name)
+                    signed_in = signed_in_now(name)
+                    if rc != 0 or not signed_in:
+                        print("ChatGPT sign-in unconfirmed. Conversation not started.")
+                        continue
+                # The menu may have been left open while the cache changed.
+                github = github_status(name, repo)
+                if not offer_project_github(name, repo, selected, github):
+                    continue
             invoke("codex", action, name, repo)
             if action not in ("repo-status", "switch"):
                 github = github_status(name, repo)
@@ -554,7 +595,7 @@ def sandbox_menu(agent, name):
                 elif not signed_in:
                     print("Check isolation in Diagnostics before ChatGPT sign-in in Sandbox administration.")
                 if github is None and ready:
-                    github = github_status(name)
+                    github = github_label(github_status(name))
                 title += f"\nChatGPT: {login}\nGitHub:  {github or 'Unavailable'}"
             action = choose(title, sandbox_actions(agent, phase, signed_in))
             if action is None:
