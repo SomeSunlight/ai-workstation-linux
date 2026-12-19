@@ -117,6 +117,21 @@ class Development(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.original("example/other")
 
+    def test_projects_inventory_scopes_cache_without_exposing_secrets(self):
+        self.fake.stop()
+        self.addCleanup(subprocess.run, ["git", "credential-cache", "exit"])
+        for repo in [REPO, "example/other"]:
+            (d.location(repo) / ".git").mkdir(parents=True)
+        data = b"url=https://github.com/example/sample.git\nusername=x-access-token\npassword=github_pat_dummy\n\n"
+        d.run("git", *d.git_options(), "credential", "approve", data=data)
+        with contextlib.redirect_stdout(io.StringIO()) as out, patch.object(d, "api", side_effect=AssertionError):
+            d.main("projects-json")
+        self.assertEqual(json.loads(out.getvalue()), {REPO: "cached", "example/other": "missing"})
+        with contextlib.redirect_stdout(io.StringIO()) as out, \
+             patch.object(d, "signed_in", side_effect=[OSError("private"), True]):
+            d.main("projects-json")
+        self.assertEqual(json.loads(out.getvalue()), {REPO: "cached", "example/other": "unknown"})
+
     def test_cancel_push(self):
         d.clone(REPO)
         with patch("builtins.input", return_value="y"), self.assertRaises(ValueError):

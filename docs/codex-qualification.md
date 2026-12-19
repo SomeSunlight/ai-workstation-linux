@@ -10,6 +10,7 @@ The owner squash-merged PR #21 as [`cc53d0e`](https://github.com/SomeSunlight/ai
 | Owner on AIW-Linux | Device login and interactive inference in the earlier codex-test-a sandbox, repository session recall across stop/start and accepted cockpit navigation. Preserve existing sandboxes. |
 | Owner at 88b0fba | Complete development preflight passed with 8 passed, 0 blocked and 0 failed. The earlier curl exit 7 and HTTP 000 alone remain inconclusive. |
 | Owner at `12e00fe` ([#25](https://github.com/SomeSunlight/ai-workstation-linux/pull/25)) | After the host update, the owner returned to the existing Codex session through the normal AIW cockpit on AIW-Linux. |
+| Project sign-in ([#28](https://github.com/SomeSunlight/ai-workstation-linux/pull/28)) | The owner accepted the workflow. A read-only check at `118ab7f` distinguished two repositories with different cache states. Automated tests cover all three conversation choices, including retry, cancellation and local continuation. |
 | Development branch | Separate execs retrieved a live credential. Ordinary pushes, repository reads, PR maintenance and Actions checks worked with the existing launcher. |
 | Automated verification | Push and PR CI passed at `eeb51c7`. All five jobs also passed on the identical tree at `cc53d0e`. Tests include real Git processes with synthetic credentials and simulated OpenShell transport, accelerated expiry, policy fixtures, image checks and terminal interaction. |
 

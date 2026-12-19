@@ -1,5 +1,28 @@
 # AI Workstation Linux — development and acceptance plan
 
+## #26 — Project sign-in and conversation launch
+
+The owner accepted the project sign-in workflow on 2026-12-19.
+[PR #28](https://github.com/SomeSunlight/ai-workstation-linux/pull/28)
+records the reviewed revision, final checks and GitHub merge outcome.
+The implementation revision used for verification was `118ab7f`.
+
+- [x] Show GitHub sign-in separately for every repository before selection.
+  Refresh the list on return. Display sandbox, checkout, branch and sign-in
+  status inside project, Git and repository settings menus.
+- [x] Keep the chosen conversation action through ChatGPT and optional
+  GitHub sign-in. Preserve retry, local work, Back, explicit renewal and
+  the independent recovery shell.
+- [x] Verify all three entry points, cancellation, cache loss and scope.
+  A local read-only check found one cached and one missing sign-in across
+  two checkouts. All 84 Python tests and both CI workflows passed at
+  `118ab7f`. The [operator guide](docs/operator.md#development-in-a-named-codex-sandbox)
+  describes the workflow.
+
+A cache entry indicates local availability only. Broader credential
+lifecycle and restart qualification remains tracked in
+[#20](https://github.com/SomeSunlight/ai-workstation-linux/issues/20).
+
 ## #24 — Restored Codex access on existing sandboxes
 
 Base d38a3b0 is the owner merge of #23 and matches the reviewed tree.
@@ -22,8 +45,9 @@ argument. Preserve existing workspaces, sessions, credentials and policy.
   Separate clone and credential lifecycle scenarios remain under #20.
 
 [PR #25](https://github.com/SomeSunlight/ai-workstation-linux/pull/25)
-is the authoritative record of the final checks, merge status and resulting
-commit on `main`. The tested host revision above identifies the live test.
+was squash-merged by the owner on 2026-12-16 as
+`421349304ec5bf75e0dbe24ab3e9d7985284f613` on `main`. The Git tree matches
+the reviewed head `f891cb8`. The tested host revision above identifies the live test.
 
 The recovery shell has no development module dependency. The native
 single-file upload uses a new path per operation. A pinned host digest

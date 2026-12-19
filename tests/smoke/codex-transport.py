@@ -83,7 +83,8 @@ class Transport(unittest.TestCase):
         fixture = HELPER.replace(b'Path("/sandbox/workspace")', b'Path.home() / "workspace"')
         self.assertNotEqual(fixture, HELPER)
         (self.home / "workspace/org/repo/.git").mkdir(parents=True)
-        for action, expected in (("repos", b"org/repo\n"), ("repos-json", b'["org/repo"]\n')):
+        for action, expected in (("repos", b"org/repo\n"), ("repos-json", b'["org/repo"]\n'),
+                                 ("projects-json", b'{"org/repo": "missing"}\n')):
             result = subprocess.run(**self.command(action, fixture=fixture), capture_output=True, timeout=10)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(result.stdout, expected)

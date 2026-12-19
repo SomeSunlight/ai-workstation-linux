@@ -114,8 +114,10 @@ def ask(prompt):
         return ""
 
 
-def choose(title, entries):
+def choose(title, entries, *, details=()):
     print("\n--- " + title + " ---")
+    for label, value in details:
+        print(label, value)
     for i, (label, _) in enumerate(entries, 1):
         print(f" {i}) {label}")
     print(" 0) Exit" if title == "AI Workstation" else " 0) Back")
@@ -185,6 +187,7 @@ def sandbox_actions(agent, phase, signed_in=True):
 CONVERSATIONS = [("New Codex conversation", "chat"),
                  ("Continue last conversation", "resume"),
                  ("Select conversation", "sessions")]
+CONVERSATION_LABELS = {action: label for label, action in CONVERSATIONS}
 LOGIN = ("Sign in with ChatGPT (device code)", "login")
 AUTH = ("GitHub authentication (sign in or renew)", "auth")
 
@@ -371,12 +374,39 @@ def github_status(name, repo=None):
         with progress("Checking local GitHub sign-in", immediate=False):
             state = invoke("codex", "github-status", name, *args, capture=True).strip()
     except (OSError, subprocess.SubprocessError, KeyboardInterrupt):
-        return "Unknown"
+        return "unknown"
+    return state if state in ("cached", "missing") else "unknown"
+
+
+def login_details(signed_in, github):
+    return [("ChatGPT:", "Signed in" if signed_in else "Unconfirmed"), ("GitHub:", github)]
+
+
+def github_label(state, project=False):
     if state == "cached":
-        return "Signed in (cached for this repository)" if repo else "Signed in (one or more repositories)"
+        return "Sign-in cached for this repository (local check)" if project else "Sign-in cached for one or more repositories"
     if state == "missing":
-        return "Not signed in for this repository" if repo else "Not signed in"
+        return "Not signed in for this repository" if project else "Not signed in"
     return "Unknown"
+
+
+def offer_project_github(name, repo, title, state):
+    if state == "cached":
+        return True
+    print("Sign in for private repositories, pushes or GitHub changes. Local work and public reads can continue.")
+    while True:
+        choice = choose(title, [("Sign in and continue", "auth"),
+                                ("Continue without GitHub sign-in", "local")],
+                        details=login_details(True, github_label(state, project=True)))
+        if choice is None:
+            return False
+        if choice == "local":
+            return True
+        # The existing terminal flow verifies this repository and checks
+        # cache retrieval in a separate exec before reporting success.
+        if invoke("codex", "auth", name, repo) == 0:
+            return True
+        print("GitHub sign-in did not complete. Try again, continue locally or go back.")
 
 
 def advanced_admin(name):
@@ -403,7 +433,7 @@ def advanced_admin(name):
             print("Saved for new sign-ins and new sessions. Existing entries keep their current timeout.")
 
 
-def codex_group(name, group, signed_in):
+def codex_group(name, group, signed_in, github=None):
     if group == "development":
         development_menu(name)
         return signed_in
@@ -419,7 +449,8 @@ def codex_group(name, group, signed_in):
                   ("Advanced administration", "advanced")],
     }
     while True:
-        action = choose(f"{name} / {group}", groups[group])
+        details = login_details(signed_in, github) if group == "admin" and github else ()
+        action = choose(f"{name} / {group}", groups[group], details=details)
         if action is None:
             return signed_in
         if action == "advanced":
@@ -428,6 +459,8 @@ def codex_group(name, group, signed_in):
             transfer("codex", name, action)
         else:
             rc = invoke("codex", action, name)
+            if action == "logout" and github:
+                github = github_label(github_status(name))
             if action == "stop" and rc == 0:
                 return None
             if action in ("login", "login-status"):
@@ -438,18 +471,19 @@ def codex_group(name, group, signed_in):
 def repositories(name):
     try:
         with progress("Reading sandbox repositories"):
-            rows = json.loads(invoke("codex", "repos-json", name, capture=True))
+            rows = json.loads(invoke("codex", "projects-json", name, capture=True))
         part = r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}"
-        if isinstance(rows, list) and all(
-                isinstance(row, str) and re.fullmatch(f"{part}/{part}", row) for row in rows):
-            return [(row, row) for row in rows]
+        if isinstance(rows, dict) and all(
+                re.fullmatch(f"{part}/{part}", repo) and state in ("cached", "missing", "unknown")
+                for repo, state in rows.items()):
+            return rows
     except (ValueError, OSError, subprocess.SubprocessError, KeyboardInterrupt):
         pass
     print("Repository inventory unavailable. Use the sandbox shell to inspect the workspace.")
     return None
 
 
-def project_menu(name, repo, signed_in):
+def project_menu(name, repo, signed_in, github=None):
     groups = {
         "git": [("Status", "repo-status"), ("Select branch", "switch"),
                 ("Update clean branch (fast-forward only)", "update"),
@@ -457,7 +491,8 @@ def project_menu(name, repo, signed_in):
         "settings": [AUTH, ("Verify GitHub access", "access"), ("Set Git author (repository only)", "author")],
     }
     group = None
-    github = github_status(name, repo)
+    if github is None:
+        github = github_status(name, repo)
     branch = None
     while True:
         if branch is None:
@@ -468,14 +503,15 @@ def project_menu(name, repo, signed_in):
                 print("Cannot verify checkout. Inspect it in the sandbox shell.")
                 return signed_in
         title = f"{name} / {repo} [{ascii(branch)[1:-1]}]"
-        print("ChatGPT:", "Signed in" if signed_in else "Unconfirmed")
-        print("GitHub:", github)
+        details = login_details(signed_in, github_label(github, project=True))
         if group:
-            action = choose(title + (" / Git" if group == "git" else " / Settings"), groups[group])
+            action = choose(title + (" / Git" if group == "git" else " / Settings"), groups[group], details=details)
         else:
-            entries = CONVERSATIONS if signed_in else [LOGIN]
-            action = choose(title, entries + [("Open project shell", "project-shell"),
-                                             ("Git operations", "git"), ("Repository settings", "settings")])
+            entries = CONVERSATIONS + [("Open project shell", "project-shell"),
+                                       ("Git operations", "git"), ("Repository settings", "settings")]
+            if not signed_in:
+                entries.append(LOGIN)
+            action = choose(title, entries, details=details)
         if action is None:
             if not group:
                 return signed_in
@@ -486,6 +522,21 @@ def project_menu(name, repo, signed_in):
             invoke("codex", action, name)
             signed_in = signed_in_now(name)
         else:
+            if action in CONVERSATION_LABELS:
+                selected = f"{title} / {CONVERSATION_LABELS[action]}"
+                if not signed_in:
+                    print("Codex requires ChatGPT sign-in. Check sandbox isolation before signing in.")
+                    if choose(selected, [LOGIN], details=details) is None:
+                        continue
+                    rc = invoke("codex", "login", name)
+                    signed_in = signed_in_now(name)
+                    if rc != 0 or not signed_in:
+                        print("ChatGPT sign-in unconfirmed. Conversation not started.")
+                        continue
+                # The menu may have been left open while the cache changed.
+                github = github_status(name, repo)
+                if not offer_project_github(name, repo, selected, github):
+                    continue
             invoke("codex", action, name, repo)
             if action not in ("repo-status", "switch"):
                 github = github_status(name, repo)
@@ -507,15 +558,19 @@ def projects(name, signed_in):
                 invoke("codex", "shell", name)
             rows = repositories(name)
             continue
-        entries = rows + [("Clone public repository", "+"),
-                          ("Clone private repository", "private"),
-                          ("Workspace root conversations", ".")]
-        repo = choose(f"Projects in {name}", entries)
+        labels = {"cached": "Sign-in cached", "missing": "Not signed in", "unknown": "Unknown"}
+        width = max(map(len, rows), default=0)
+        entries = [(f"{repo:<{width}}  [GitHub: {labels[state]}]", repo) for repo, state in rows.items()]
+        entries += [("Clone public repository", "+"), ("Clone private repository", "private"),
+                    ("Workspace root conversations", ".")]
+        repo = choose(f"Projects in {name}", entries,
+                      details=[("ChatGPT:", "Signed in" if signed_in else "Unconfirmed")])
         if repo is None:
             return signed_in
         if repo == ".":
             while True:
-                action = choose("Workspace root", CONVERSATIONS if signed_in else [LOGIN])
+                action = choose(f"{name} / Workspace root", CONVERSATIONS if signed_in else [LOGIN],
+                                details=login_details(signed_in, "No repository selected"))
                 if action is None:
                     break
                 invoke("codex", action, name)
@@ -529,7 +584,8 @@ def projects(name, signed_in):
                 invoke("codex", "clone" if private else "public-clone", name, repo)
                 rows = repositories(name)
         else:
-            signed_in = project_menu(name, repo, signed_in)
+            signed_in = project_menu(name, repo, signed_in, rows[repo])
+            rows = repositories(name)
 
 
 def sandbox_menu(agent, name):
@@ -547,6 +603,7 @@ def sandbox_menu(agent, name):
         github = None
         while True:
             title = f"{agent.title()} sandbox: {name} [{phase}]"
+            details = ()
             if agent == "codex":
                 login = "Signed in" if signed_in else "Unconfirmed"
                 if not ready:
@@ -554,16 +611,16 @@ def sandbox_menu(agent, name):
                 elif not signed_in:
                     print("Check isolation in Diagnostics before ChatGPT sign-in in Sandbox administration.")
                 if github is None and ready:
-                    github = github_status(name)
-                title += f"\nChatGPT: {login}\nGitHub:  {github or 'Unavailable'}"
-            action = choose(title, sandbox_actions(agent, phase, signed_in))
+                    github = github_label(github_status(name))
+                details = [("ChatGPT:", login), ("GitHub:", github or "Unavailable")]
+            action = choose(title, sandbox_actions(agent, phase, signed_in), details=details)
             if action is None:
                 return
             if action == "projects":
                 signed_in = projects(name, signed_in)
                 github = None
             elif action in ("transfer", "development", "diagnostics", "admin"):
-                signed_in = codex_group(name, action, signed_in)
+                signed_in = codex_group(name, action, signed_in, github)
                 if signed_in is None:
                     break
                 if action == "admin":

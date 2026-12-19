@@ -119,7 +119,7 @@ def checkout(repo):
     return path
 
 
-def inventory(as_json=False):
+def inventory(as_json=False, *, with_status=False):
     rows = []
     # Path.is_dir can hide permission and I/O errors. Only an absent
     # .git entry is an expected miss during an otherwise valid scan.
@@ -135,7 +135,9 @@ def inventory(as_json=False):
                 continue
             if stat.S_ISDIR(mode):
                 rows.append(str(path.relative_to(ROOT)))
-    if as_json:
+    if with_status:
+        print(json.dumps({repo: github_status(repo) for repo in rows}))
+    elif as_json:
         print(json.dumps(rows))
     else:
         for row in rows:
@@ -206,6 +208,14 @@ def signed_in(repo=""):
     reply = run("/usr/bin/git", "credential-cache", "get",
                 data=b"protocol=https\nhost=github.com\nusername=x-access-token\n\n")
     return any(re.fullmatch(r"password=github_pat_[A-Za-z0-9_]+", line) for line in reply.splitlines())
+
+
+def github_status(repo):
+    # Only status leaves the sandbox. A cache error must not hide projects.
+    try:
+        return "cached" if signed_in(repo) else "missing"
+    except (ValueError, OSError, sp.SubprocessError):
+        return "unknown"
 
 
 def token_for(repo):
@@ -706,7 +716,7 @@ def main(action, repo="", *args):
     os.environ.update(GIT_TERMINAL_PROMPT="0", GIT_ASKPASS="/bin/false", UV_PYTHON_DOWNLOADS="never")
     os.environ.pop("UV_PYTHON", None)
     if action == "github-status":
-        print("cached" if signed_in(repo) else "missing")
+        print(github_status(repo))
         return
     if action == "lifetime":
         if repo:
@@ -746,6 +756,8 @@ def main(action, repo="", *args):
         return tools(repo or "all")
     if action == "public-clone":
         return clone(repo, public=True)
+    if action == "projects-json":
+        return inventory(with_status=True)
     if action in ("repos", "repos-json"):
         return inventory(as_json=action == "repos-json")
     if action == "network":

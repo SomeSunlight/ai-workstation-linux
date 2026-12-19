@@ -154,13 +154,31 @@ Existing images, policies and sandboxes are never upgraded in place.
    under **Sandbox administration**, enable device codes in ChatGPT
    security settings if necessary and complete the native prompt in your
    browser. No callback port is opened. Keep codes out of logs and chat.
-4. Use **Work on a project → Clone public repository** with `OWNER/REPO`.
+4. Open **Work on a project**. Each repository shows its own local GitHub
+   status. **Sign-in cached** means a credential is present for that path.
+   **Not signed in** means no matching entry was found. **Unknown** means
+   AIW could not read the status. Returning to this list refreshes all rows
+   in one sandbox call without contacting GitHub. Project, Git and settings
+   menus show the selected checkout, branch and sign-in status together.
+
+   To add a checkout, use **Clone public repository** with `OWNER/REPO`.
    Public clones require no token. For private projects choose **Clone private
    repository**. Checkouts live in `/sandbox/workspace/OWNER/REPO`.
    Choose **Workspace root conversations** for previous root sessions.
-5. For authenticated work use **Repository settings → GitHub authentication**.
-   AIW also offers sign-in when an operation needs it. You can decline.
-   After signing in, confirm once to continue a safe operation. If a change
+5. Open the project and choose **New Codex conversation**, **Continue last
+   conversation** or **Select conversation**. If necessary, complete ChatGPT
+   device sign-in first. AIW checks the selected repository's local GitHub
+   cache again at launch. A matching entry adds no prompt or network check.
+   If the entry is missing or the status is unknown, AIW offers three choices.
+   - **Sign in and continue** to use the hidden prompt and start the chosen
+     action once. If sign-in fails or you cancel, retry, work locally or go back.
+   - **Continue without GitHub sign-in** for local work and public reads.
+   - **Back** to return to the same project without starting Codex.
+
+   For explicit renewal use **Repository settings → GitHub authentication**.
+   No new clone is needed. Git author configuration remains separate.
+   Other GitHub operations that require sign-in ask for confirmation before
+   continuing a safe operation. If a change
    was submitted or its outcome is unclear, inspect GitHub before acting
    again. Public reads and public clones can run without signing in.
    Prepare a short-lived fine-grained PAT limited to the intended repositories.
